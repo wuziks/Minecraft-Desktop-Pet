@@ -1027,7 +1027,8 @@ void Turn(const std::string& line, const DisplayFn& display) {
     if (RuleParse(t, sentSay)) return;
     IpcStr(IPC_SAY, Pick(kHello));
     display(Kind::Info, (std::string("（") +
-             (llm::HaveKey() ? "LLM 调用失败: " + llm::LastError() : std::string("LLM 未配置")) +
+             (llm::HaveKey() ? "LLM 调用失败: " + llm::LastError()
+                             : std::string("LLM 未配置（请设置 Base URL / 模型 / API Key，或本地 Ollama）")) +
              "，随机回应了）").c_str());
 }
 

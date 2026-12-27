@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <cwchar>
 #include <algorithm>
 #include <mutex>
 
@@ -22,7 +23,6 @@ static std::string g_chatDir;
 static int g_petId = 1;                   
 static std::string g_persona;
 static std::vector<std::string> g_memory;
-static bool g_thinkingCfg = true;         
 static std::string g_key, g_base, g_model;
 static std::string g_lastErr;             
 
@@ -77,6 +77,17 @@ static const char* kDefaultPersona =
     "【性格】活泼热心，反应快，偶尔带一点游戏梗。\n"
     "【说话风格】每次 SAY 不超过 20 字，口语化，别用书面语。";
 
+static std::string TrimAscii(std::string s) {
+    size_t a = 0, b = s.size();
+    while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n')) ++a;
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n')) --b;
+    return s.substr(a, b - a);
+}
+static std::string LowerAscii(std::string s) {
+    for (char& c : s) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+    return s;
+}
+
 bool Init(int petId) {
     if (petId < 1) petId = 1;
     g_petId = petId;
@@ -85,16 +96,17 @@ bool Init(int petId) {
     std::string path = petcfg::ConfigPathA(petId);      
     char buf[256]{};
     GetPrivateProfileStringA("chat", "base", "https://api.deepseek.com", buf, 256, path.c_str());
-    g_base = buf;
-    GetPrivateProfileStringA("chat", "model", "deepseek-chat", buf, 256, path.c_str());
-    g_model = buf;
+    g_base = TrimAscii(buf);
+    if (g_base.empty()) g_base = "https://api.deepseek.com";
+    GetPrivateProfileStringA("chat", "model", "deepseek-flash", buf, 256, path.c_str());
+    g_model = TrimAscii(buf);
+    if (g_model.empty()) g_model = "deepseek-flash";
     GetPrivateProfileStringA("chat", "apikey", "", buf, 256, path.c_str());
-    g_key = buf;
-    GetPrivateProfileStringA("chat", "thinking", "1", buf, 256, path.c_str());
-    g_thinkingCfg = buf[0] != '0';
-    if (g_key.empty()) {
+    g_key = TrimAscii(buf);
+    if (g_key.empty() && LowerAscii(g_base).find("deepseek.com") != std::string::npos) {
         char env[256]{};
-        if (GetEnvironmentVariableA("DEEPSEEK_API_KEY", env, 256)) g_key = env;
+        if (GetEnvironmentVariableA("DEEPSEEK_API_KEY", env, 256)) g_key = TrimAscii(env);
+        if (g_key.empty() && GetEnvironmentVariableA("OPENAI_API_KEY", env, 256)) g_key = TrimAscii(env);
     }
     g_persona = ReadTextFile(g_chatDir + "\\persona.txt");
     if (g_persona.empty()) {
@@ -118,7 +130,14 @@ bool Init(int petId) {
 void UsePet(int petId) { Init(petId); }
 int PetId() { return g_petId; }
 
-bool HaveKey() { return !g_key.empty(); }
+bool HaveKey() {
+    if (!g_key.empty()) return true;
+    // Local/custom OpenAI-compatible endpoints (e.g. Ollama) may not require an API key.
+    std::string b = LowerAscii(TrimAscii(g_base));
+    while (!b.empty() && b.back() == '/') b.pop_back();
+    if (b.empty()) return false;
+    return b.find("deepseek.com") == std::string::npos;
+}
 std::string LastError() { return g_lastErr; }
 const std::string& Key() { return g_key; }
 const std::string& Model() { return g_model; }
@@ -168,46 +187,98 @@ void ClearMemory() {
 
 
 
-static void SplitBase(std::wstring& host, std::wstring& path) {
-    std::wstring b = Utf8ToWide(g_base);
-    if (b.size() > 8 && (b.compare(0, 8, L"https://") == 0)) b = b.substr(8);
-    else if (b.size() > 7 && b.compare(0, 7, L"http://") == 0) b = b.substr(7);
-    size_t sl = b.find(L'/');
-    if (sl == std::wstring::npos) { host = b; path = L"/chat/completions"; }
-    else {
-        host = b.substr(0, sl);
-        path = b.substr(sl);
-        if (path.back() != L'/') path += L'/';
-        path += L"chat/completions";
+struct Endpoint {
+    std::wstring host;
+    std::wstring path;
+    INTERNET_PORT port = INTERNET_DEFAULT_HTTPS_PORT;
+    bool secure = true;
+};
+
+static bool ParseEndpoint(Endpoint& ep) {
+    std::wstring raw = Utf8ToWide(g_base);
+    size_t a = 0, b = raw.size();
+    while (a < b && (raw[a] == L' ' || raw[a] == L'\t' || raw[a] == L'\r' || raw[a] == L'\n')) ++a;
+    while (b > a && (raw[b - 1] == L' ' || raw[b - 1] == L'\t' || raw[b - 1] == L'\r' || raw[b - 1] == L'\n')) --b;
+    raw = raw.substr(a, b - a);
+    if (raw.empty()) return false;
+    ep.secure = true;
+    if (_wcsnicmp(raw.c_str(), L"http://", 7) == 0) {
+        ep.secure = false;
+        raw = raw.substr(7);
+    } else if (_wcsnicmp(raw.c_str(), L"https://", 8) == 0) {
+        ep.secure = true;
+        raw = raw.substr(8);
     }
+    size_t slash = raw.find(L'/');
+    std::wstring auth = slash == std::wstring::npos ? raw : raw.substr(0, slash);
+    std::wstring basePath = slash == std::wstring::npos ? L"" : raw.substr(slash);
+    size_t q = basePath.find_first_of(L"?#");
+    if (q != std::wstring::npos) basePath = basePath.substr(0, q);
+    size_t at = auth.rfind(L'@');
+    if (at != std::wstring::npos) auth = auth.substr(at + 1);
+    if (auth.empty()) return false;
+    ep.port = ep.secure ? INTERNET_DEFAULT_HTTPS_PORT : INTERNET_DEFAULT_HTTP_PORT;
+    std::wstring host = auth;
+    if (auth[0] == L'[') {
+        size_t rb = auth.find(L']');
+        if (rb == std::wstring::npos) return false;
+        host = auth.substr(1, rb - 1);
+        if (rb + 1 < auth.size() && auth[rb + 1] == L':') {
+            int port = _wtoi(auth.c_str() + rb + 2);
+            if (port <= 0 || port > 65535) return false;
+            ep.port = (INTERNET_PORT)port;
+        }
+    } else {
+        size_t colon = auth.find(L':');
+        if (colon != std::wstring::npos) {
+            if (auth.find(L':', colon + 1) != std::wstring::npos) return false;
+            int port = _wtoi(auth.c_str() + colon + 1);
+            if (port <= 0 || port > 65535) return false;
+            ep.port = (INTERNET_PORT)port;
+            host = auth.substr(0, colon);
+        }
+    }
+    if (host.empty()) return false;
+    std::wstring p = basePath;
+    while (!p.empty() && p.back() == L'/') p.pop_back();
+    static const std::wstring kSuffix = L"/chat/completions";
+    if (p.size() >= kSuffix.size() &&
+        _wcsicmp(p.c_str() + p.size() - kSuffix.size(), kSuffix.c_str()) == 0) {
+        // Base URL already points at /chat/completions.
+    } else if (p.empty()) {
+        // Origin-only base URLs (including local Ollama) default to /v1/chat/completions.
+        p = L"/v1/chat/completions";
+    } else {
+        p += kSuffix;
+    }
+    ep.host = host;
+    ep.path = p;
+    return true;
 }
 
-static bool IsThinky() {   
-                           
-    return g_model.find("reasoner") != std::string::npos ||
-           g_model.find("flash") != std::string::npos;
-}
-
-static bool HttpPost(const std::wstring& host, const std::wstring& path,
-                     const std::string& body, std::string& out, DWORD recvMs = 30000) {
-    HINTERNET ses = WinHttpOpen(L"wincraft-llm/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+static bool HttpPost(const Endpoint& ep, const std::string& body, std::string& out, DWORD recvMs = 30000) {
+    DWORD access = WINHTTP_ACCESS_TYPE_DEFAULT_PROXY;
+    if (_wcsicmp(ep.host.c_str(), L"localhost") == 0 ||
+        _wcsicmp(ep.host.c_str(), L"127.0.0.1") == 0 ||
+        _wcsicmp(ep.host.c_str(), L"::1") == 0)
+        access = WINHTTP_ACCESS_TYPE_NO_PROXY;
+    HINTERNET ses = WinHttpOpen(L"wincraft-llm/1.0", access,
                                 WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!ses) return false;
     WinHttpSetTimeouts(ses, 15000, 15000, 15000, recvMs);
     bool ok = false;
-    char err[256]{};                      
-    HINTERNET con = WinHttpConnect(ses, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0);
+    char err[256]{};
+    HINTERNET con = WinHttpConnect(ses, ep.host.c_str(), ep.port, 0);
     if (con) {
-        HINTERNET req = WinHttpOpenRequest(con, L"POST", path.c_str(), nullptr,
+        HINTERNET req = WinHttpOpenRequest(con, L"POST", ep.path.c_str(), nullptr,
                                            WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-                                           WINHTTP_FLAG_SECURE);
+                                           ep.secure ? WINHTTP_FLAG_SECURE : 0);
         if (req) {
-            std::wstring keyW = Utf8ToWide(g_key);
-            std::wstring hdr = L"Content-Type: application/json\r\nAuthorization: Bearer " + keyW + L"\r\n";
+            std::wstring hdr = L"Content-Type: application/json\r\n";
+            if (!g_key.empty()) hdr += L"Authorization: Bearer " + Utf8ToWide(g_key) + L"\r\n";
             if (WinHttpSendRequest(req, hdr.c_str(), (DWORD)-1,
                                    (LPVOID)body.data(), (DWORD)body.size(), (DWORD)body.size(), 0) &&
                 WinHttpReceiveResponse(req, nullptr)) {
-                ok = true;
                 for (;;) {
                     DWORD av = 0;
                     if (!WinHttpQueryDataAvailable(req, &av) || !av) break;
@@ -216,24 +287,25 @@ static bool HttpPost(const std::wstring& host, const std::wstring& path,
                     if (!WinHttpReadData(req, chunk.data(), av, &got)) break;
                     out.append(chunk, 0, got);
                 }
-                
                 DWORD sc = 0, scSz = sizeof(sc);
+                bool statusOk = true;
                 if (WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                                         nullptr, &sc, &scSz, 0) && sc != 200) {
-                    char head[128]{};
-                    WideCharToMultiByte(CP_UTF8, 0, host.c_str(), -1, head, 128, nullptr, nullptr);
-                    snprintf(err, 256, "HTTP %u @ %s: %.120s", sc, head, out.c_str());
+                    std::string hostU = WideToUtf8(ep.host);
+                    snprintf(err, sizeof(err), "HTTP %u @ %s: %.120s", sc, hostU.c_str(), out.c_str());
+                    statusOk = false;
                 }
+                ok = statusOk;
             } else {
-                snprintf(err, 256, "send/recv fail gle=%lu", GetLastError());
+                snprintf(err, sizeof(err), "send/recv fail gle=%lu", GetLastError());
             }
             WinHttpCloseHandle(req);
         } else {
-            snprintf(err, 256, "openrequest fail gle=%lu", GetLastError());
+            snprintf(err, sizeof(err), "openrequest fail gle=%lu", GetLastError());
         }
         WinHttpCloseHandle(con);
     } else {
-        snprintf(err, 256, "connect fail gle=%lu", GetLastError());
+        snprintf(err, sizeof(err), "connect fail gle=%lu", GetLastError());
     }
     WinHttpCloseHandle(ses);
     g_lastErr = err;
@@ -316,40 +388,52 @@ static bool HasReasoning(const std::string& js) {
 }
 
 static std::string ExtractContent(const std::string& js) {
-    size_t p = js.find("\"content\":\"");
-    if (p == std::string::npos) return "";    p += 11;
-    std::string o;
-    while (p < js.size()) {
-        char c = js[p];
-        if (c == '"') break;
-        if (c == '\\' && p + 1 < js.size()) {
-            char e = js[++p];
-            switch (e) {
-            case 'n': o += '\n'; break;
-            case 't': o += '\t'; break;
-            case 'r': o += '\r'; break;
-            case '"': o += '"';  break;
-            case '\\': o += '\\'; break;
-            case '/': o += '/';  break;
-            case 'u': {
-                if (p + 4 < js.size()) {
-                    wchar_t w[2] = { (wchar_t)strtoul(js.substr(p + 1, 4).c_str(), nullptr, 16), 0 };
-                    int un = WideCharToMultiByte(CP_UTF8, 0, w, 1, nullptr, 0, nullptr, nullptr);
-                    if (un > 0) {
-                        std::string u((size_t)un, '\0');
-                        WideCharToMultiByte(CP_UTF8, 0, w, 1, u.data(), un, nullptr, nullptr);
-                        o += u;
+    const std::string key = "\"content\"";
+    size_t pos = 0;
+    while (pos < js.size()) {
+        size_t p = js.find(key, pos);
+        if (p == std::string::npos) return "";
+        p += key.size();
+        while (p < js.size() && (js[p] == ' ' || js[p] == '\t' || js[p] == '\r' || js[p] == '\n')) ++p;
+        if (p >= js.size() || js[p] != ':') { pos = p; continue; }
+        ++p;
+        while (p < js.size() && (js[p] == ' ' || js[p] == '\t' || js[p] == '\r' || js[p] == '\n')) ++p;
+        if (p >= js.size() || js[p] != '"') { pos = p; continue; }
+        ++p;
+        std::string o;
+        while (p < js.size()) {
+            char c = js[p];
+            if (c == '"') return o;
+            if (c == '\\' && p + 1 < js.size()) {
+                char e = js[++p];
+                switch (e) {
+                case 'n': o += '\n'; break;
+                case 't': o += '\t'; break;
+                case 'r': o += '\r'; break;
+                case '"': o += '"';  break;
+                case '\\': o += '\\'; break;
+                case '/': o += '/';  break;
+                case 'u': {
+                    if (p + 4 < js.size()) {
+                        wchar_t w[2] = { (wchar_t)strtoul(js.substr(p + 1, 4).c_str(), nullptr, 16), 0 };
+                        int un = WideCharToMultiByte(CP_UTF8, 0, w, 1, nullptr, 0, nullptr, nullptr);
+                        if (un > 0) {
+                            std::string u((size_t)un, '\0');
+                            WideCharToMultiByte(CP_UTF8, 0, w, 1, u.data(), un, nullptr, nullptr);
+                            o += u;
+                        }
+                        p += 4;
                     }
-                    p += 4;
+                    break;
                 }
-                break;
-            }
-            default: o += e;
-            }
-            ++p;
-        } else { o += c; ++p; }
+                default: o += e;
+                }
+                ++p;
+            } else { o += c; ++p; }
+        }
+        return o;
     }
-    return o;
+    return "";
 }
 
 void SetModel(const std::string& utf8) {  
@@ -358,14 +442,14 @@ void SetModel(const std::string& utf8) {
 }
 void SetKey(const std::string& utf8) { g_key = utf8; }
 void SetBase(const std::string& utf8) { g_base = utf8; }
-void SetThinking(bool on) { g_thinkingCfg = on; }
+void SetThinking(bool on) { (void)on; }
 
 std::string Complete(const std::vector<Msg>& msgs, int maxTokens, float temp) {
-    if (g_key.empty()) { g_lastErr = "no apikey"; return ""; }
-    
-    
-    bool thinky = IsThinky();
-    int mt = thinky && maxTokens < 4096 ? 4096 : maxTokens;
+    g_lastErr.clear();
+    if (g_base.empty()) { g_lastErr = "no base url"; return ""; }
+    if (g_model.empty()) { g_lastErr = "no model"; return ""; }
+    Endpoint ep;
+    if (!ParseEndpoint(ep)) { g_lastErr = "invalid base url"; return ""; }
     std::string body = "{\"model\":\"" + JsonEsc(g_model) + "\",\"messages\":[";
     bool first = true;
     for (const auto& m : msgs) {
@@ -374,40 +458,11 @@ std::string Complete(const std::vector<Msg>& msgs, int maxTokens, float temp) {
         body += "{\"role\":\"" + JsonEsc(m.role) + "\",\"content\":\"" + JsonEsc(m.content) + "\"}";
     }
     char tail[96];
-    if (thinky) {
-        snprintf(tail, 96, "],\"stream\":false,\"max_tokens\":%d", mt);
-        body += tail;
-        
-        bool togglable = g_model.find("flash") != std::string::npos ||
-                         g_model.find("v4") != std::string::npos;
-        if (togglable && !g_thinkingCfg) body += ",\"thinking\":{\"type\":\"disabled\"}";
-        body += "}";
-    } else {
-        snprintf(tail, 96, "],\"stream\":false,\"max_tokens\":%d,\"temperature\":%.2f}", maxTokens, (double)temp);
-        body += tail;
-    }
-    std::wstring host, path;
-    SplitBase(host, path);
+    snprintf(tail, 96, "],\"stream\":false,\"max_tokens\":%d,\"temperature\":%.2f}", maxTokens, (double)temp);
+    body += tail;
     std::string resp;
-    if (!HttpPost(host, path, body, resp, thinky ? 180000 : 30000)) return "";
+    if (!HttpPost(ep, body, resp, 120000)) return "";
     std::string content = ExtractContent(resp);
-    if (content.empty() && thinky) {
-        
-        
-        
-        bool togglable = g_model.find("flash") != std::string::npos ||
-                         g_model.find("v4") != std::string::npos;
-        if (togglable && body.find("\"thinking\"") == std::string::npos) {
-            std::string body2 = body;
-            body2.insert(body2.size() - 1, ",\"thinking\":{\"type\":\"disabled\"}");
-            std::string resp2;
-            if (HttpPost(host, path, body2, resp2, 180000)) {
-                content = ExtractContent(resp2);
-                if (!content.empty()) return content;
-                resp = resp2;   
-            }
-        }
-    }
     if (content.empty()) {
         char e[400]{};
         snprintf(e, 400, "empty content (finish_reason=%s, reasoning=%s): %.160s",

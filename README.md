@@ -12,7 +12,7 @@ An open-source desktop pet that brings a Minecraft-style block world and surviva
 - **Desktop pets**: transparent DirectComposition window, taskbar walking, skin and cape rendering, name tag, with independent configuration for up to 4 pets.
 - **Minecraft-style world**: 2D dual-depth block world, block placing and mining, lighting, item drops, particles, bows and tridents, and mobs (pig, cow, chicken, creeper, zombie).
 - **Survival and containers**: Creative and Survival modes, health and hunger, fall damage and eating, inventory and hotbar, 2x2 and 3x3 crafting, furnaces, tool durability, and correct-tool checks.
-- **AI chat and autonomous behavior**: OpenAI-compatible chat API support (DeepSeek by default), with per-pet personas, long-term memory, chat history, and a multi-step action protocol. AI can also be disabled for local roaming only.
+- **AI chat and autonomous behavior**: OpenAI-compatible Chat Completions API support (DeepSeek preset, plus Ollama / LM Studio / other compatible endpoints), free-form model names and optional API keys, with per-pet personas, long-term memory, chat history, and a multi-step action protocol. AI can also be disabled for local roaming only.
 - **Desktop interaction skills**: cursor following, jumping, waving, digging and placing blocks, launching desktop applications, Windows UI Automation actions, and more. See `src/skills_*.cpp` and `src/uia.cpp`.
 - **Control and chat front ends**: `petctl.exe` (WinCraft Control graphical panel), `petchat.exe` (console chat), and `pet.exe -console` (built-in debug console; run `help` for commands).
 ## Requirements
@@ -26,9 +26,40 @@ An open-source desktop pet that brings a Minecraft-style block world and surviva
 
 1. Obtain `pet.exe`, `petctl.exe`, and `petchat.exe` (after building them yourself, they are located in `build\Release\`).
 2. Run `petctl.exe` (WinCraft Control) and select your `.minecraft` root folder in the asset settings. The application only reads `versions\26.1\26.1.jar` and resources under `assets`; it does not modify or upload your game files.
-3. To use AI features, enter your API Key, Base URL, and Model in the AI settings. The default Base URL is `https://api.deepseek.com` and the default model is `deepseek-flash`; refer to your provider for currently available models. Configuration is stored per pet in `%APPDATA%\WinCraft\pets\<id>\config.ini`.
+3. To use AI features, open the AI settings and set Base URL, Model (free text), and API Key (may be empty for local/keyless endpoints). The default preset is DeepSeek (`https://api.deepseek.com`, `deepseek-flash`); see [AI Provider Configuration](#ai-provider-configuration) for the full schema and an Ollama example. Configuration is stored per pet in `%APPDATA%\WinCraft\pets\<id>\config.ini`.
 4. Launch `pet.exe` from the control panel. Without a valid asset folder, `pet.exe` shows `Not ready`; once the correct folder is selected and assets are loaded, it displays normally.
 5. Optional: run `petchat.exe` to chat from a console, or run `pet.exe -console` to use debug commands.
+
+## AI Provider Configuration
+
+PET calls the OpenAI-compatible `POST /chat/completions` endpoint. Each pet reads `[chat]` from `%APPDATA%\WinCraft\pets\<id>\config.ini`:
+
+```ini
+[chat]
+base=https://api.deepseek.com
+model=deepseek-flash
+apikey=sk-...
+```
+
+- `base`: any `http://` or `https://` OpenAI-compatible base URL. Both `.../v1` and origin-only forms are accepted; PET requests `<base>/chat/completions` (origin-only URLs default to `/v1/chat/completions`).
+- `model`: free-form model name; there is no whitelist or fixed dropdown. The **Fill DeepSeek Defaults** buttons in `petctl.exe` remain as a preset.
+- `apikey`: optional. When empty, no `Authorization` header is sent (environment variables `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` are only used as a fallback for the DeepSeek preset).
+- Request body uses only standard fields: `model`, `messages`, `stream`, `max_tokens`, `temperature`.
+- `petctl.exe` can save Base URL / Model / API Key and sync them to all pets; `petchat.exe` uses the same config.
+
+### Ollama Example (local)
+
+1. Install Ollama and pull a model (e.g. `ollama pull qwen2.5:7b`). Ollama listens on `http://localhost:11434` by default.
+2. In `petctl.exe` → AI: set Base URL to `http://localhost:11434/v1` (or `http://localhost:11434`), Model to `qwen2.5:7b`, leave API Key empty, and click **Save Key / URL / Model**. Or edit `%APPDATA%\WinCraft\pets\1\config.ini`:
+
+```ini
+[chat]
+base=http://localhost:11434/v1
+model=qwen2.5:7b
+apikey=
+```
+
+3. Start `petchat.exe` or chat from `petctl.exe`; no `Authorization` header is sent. Use **Sync to All Pets** to apply the same settings to pets 2–4.
 
 ## Building from Source
 

@@ -132,7 +132,7 @@ static const TrItem kTr[] = {
     { L"显示 API Key", L"Show API Key", L"API キーを表示" },
     { L"API Key", L"API Key", L"API キー" },
     { L"Base URL", L"Base URL", L"ベース URL" },
-    { L"保存 Key / URL", L"Save Key / URL", L"キー / URL を保存" },
+    { L"保存 Key / URL / 模型", L"Save Key / URL / Model", L"キー / URL / モデルを保存" },
     { L"填入 DeepSeek 默认", L"Fill DeepSeek Defaults", L"DeepSeek 推奨値を入力" },
     { L"获取 API Key（网页）", L"Get API Key (Web)", L"API キーを取得（Web）" },
     { L"同步到所有宠物", L"Sync to All Pets", L"全ペットへ同期" },
@@ -207,7 +207,7 @@ static const TrItem kTr[] = {
     { L"完成并进入", L"Finish", L"完了して開始" },
     { L"自动检测（%APPDATA%\\.minecraft）", L"Auto-detect (%APPDATA%\\.minecraft)", L"自動検出（%APPDATA%\\.minecraft）" },
     { L"选择文件夹…", L"Choose Folder...", L"フォルダーを選択…" },
-    { L"API Key（sk-...）", L"API Key (sk-...)", L"API キー（sk-...）" },
+    { L"API Key（可留空）", L"API Key (optional)", L"API キー（空欄可）" },
     { L"填入 DeepSeek 推荐配置", L"Fill DeepSeek Defaults", L"DeepSeek 推奨設定を入力" },
     { L"打开网页获取 API Key", L"Get API Key (Web)", L"Web で API キーを取得" },
     { L"同时应用到 1~4 号所有宠物（各自名字 / 人设 / 记忆 / 历史不变）", L"Apply to all pets 1-4 (names, personas, memory, history unchanged)", L"1~4 の全ペットに適用（名前、ペルソナ、記憶、履歴は維持）" },
@@ -282,9 +282,9 @@ static const wchar_t* TrStatic(const wchar_t* zh) {
     if (wcsncmp(zh, L"说明：如果暂时没有正版客户端", 8) == 0)
         return L3(zh, L"Note: if you don't have the official client yet, skip this step and choose it later in Overview.\r\nWithout valid assets pet.exe shows Not ready; it starts loading automatically after you choose the folder.",
                   L"注意：正規クライアント未導入でもこの手順をスキップし、後で「概要」から選択できます。\r\nリソースがないと pet.exe は Not ready と表示し、フォルダー選択後に自動で読み込みます。");
-    if (wcsncmp(zh, L"推荐使用 DeepSeek", 8) == 0)
-        return L3(zh, L"Recommended: Base URL https://api.deepseek.com, model deepseek-flash.\r\nCreate an API Key at platform.deepseek.com. You can also skip and fill it later in the AI page.\r\nThe key is stored locally in %APPDATA%\\WinCraft\\pets\\N\\config.ini.",
-                  L"推奨：Base URL https://api.deepseek.com、モデル deepseek-flash。\r\nAPI キーは platform.deepseek.com で作成。スキップして後から AI ページで入力も可能です。\r\nキーは %APPDATA%\\WinCraft\\pets\\N\\config.ini にローカル保存されます。");
+    if (wcsncmp(zh, L"兼容 OpenAI Chat Completions", 12) == 0)
+        return L3(zh, L"OpenAI Chat Completions compatible: Base URL can be https://api.deepseek.com or local Ollama http://localhost:11434/v1; Model is free text (e.g. deepseek-flash, qwen2.5:7b).\r\nAPI Key may be empty for local/keyless endpoints (e.g. Ollama); for DeepSeek create one at platform.deepseek.com. You can also skip and fill it later in the AI page.\r\nThe config is stored locally in %APPDATA%\\WinCraft\\pets\\N\\config.ini.",
+                  L"OpenAI Chat Completions 互換：Base URL は https://api.deepseek.com またはローカル Ollama http://localhost:11434/v1。モデルは自由入力（例：deepseek-flash、qwen2.5:7b）。\r\nOllama などキー不要のエンドポイントでは API キーを空欄にできます。DeepSeek のキーは platform.deepseek.com で作成。スキップして後から AI ページで入力も可能です。\r\n設定は %APPDATA%\\WinCraft\\pets\\N\\config.ini にローカル保存されます。");
     if (wcsncmp(zh, L"所有设置随时都能", 8) == 0)
         return L3(zh, L"All settings can be changed anytime in this panel; reopen this wizard from Overview → Setup Wizard.",
                   L"設定はこのパネルでいつでも変更可能。「概要 → セットアップガイド」から再表示できます。");
@@ -900,6 +900,13 @@ static PetChatCfg ReadPetChatCfg(int pet) {
     c.interval = SecInt(aiSec, "interval", 30);
     return c;
 }
+static bool ChatEndpointReady(const PetChatCfg& c) {
+    if (!TrimWCtl(c.key).empty()) return true;
+    std::wstring base = TrimWCtl(c.base);
+    if (base.empty()) return false;
+    for (wchar_t& ch : base) if (ch >= L'A' && ch <= L'Z') ch = (wchar_t)(ch - L'A' + L'a');
+    return base.find(L"deepseek.com") == std::wstring::npos;
+}
 static std::wstring ReadMcPathGlobal() {
     wchar_t buf[MAX_PATH * 2]{};
     GetPrivateProfileStringW(L"pet", L"mcPath", L"", buf, MAX_PATH * 2, petcfg::SettingsPath().c_str());
@@ -1321,6 +1328,12 @@ static void SyncUi() {
             std::wstring nm = (LiveCtl() && g_st.name[0]) ? std::wstring(g_st.name) : g_ini.name;
             if (nm.empty()) { wchar_t nb[32]; swprintf_s(nb, L"#%d", g_selPet); nm = nb; }
             bool hasKey = !TrimWCtl(cc.key).empty();
+            bool ready = ChatEndpointReady(cc);
+            const wchar_t* keyState = hasKey
+                ? L3(L"已配置", L"Configured", L"設定済み")
+                : (ready ? L3(L"免 Key（兼容端点）", L"Keyless (compatible endpoint)", L"キー不要（互換エンドポイント）")
+                         : L3(L"未配置（点下方「配置向导」）", L"Not set (click Setup Wizard below)",
+                              L"未設定（下のセットアップガイドから）"));
             wchar_t b[640];
             swprintf_s(b,
                 L3(L"%ls（%ls）\r\n模型：%ls  API Key：%ls  AI 模式：%ls\r\n独立目录：pets\\%d\\chat\\（人设 / 记忆 / 历史 / 会话）",
@@ -1330,9 +1343,7 @@ static void SyncUi() {
                 PetOnField(g_selPet) ? L3(L"在线", L"Online", L"オンライン")
                                      : L3(L"离线", L"Offline", L"オフライン"),
                 cc.model.empty() ? L"deepseek-flash" : cc.model.c_str(),
-                hasKey ? L3(L"已配置", L"Configured", L"設定済み")
-                       : L3(L"未配置（点下方「配置向导」）", L"Not set (click Setup Wizard below)",
-                            L"未設定（下のセットアップガイドから）"),
+                keyState,
                 cc.aiMode ? L3(L"开", L"On", L"オン") : L3(L"关", L"Off", L"オフ"), g_selPet);
             SetTextIfChanged(GetDlgItem(g_self, 2091), b);
         }
@@ -1355,23 +1366,31 @@ static void SyncUi() {
         
         {
             std::wstring k = TrimWCtl(cc.key);
-            g_aiReady = !k.empty();
+            g_aiReady = ChatEndpointReady(cc);
             wchar_t b[640];
             if (!g_aiReady) {
-                swprintf_s(b, L3(L"AI 未就绪：%ls 还没有填写 API Key。点下方「获取 API Key（网页）」或右上「配置向导」",
-                                 L"AI not ready: %ls has no API Key yet. Click \"Get API Key (Web)\" below or \"Setup Wizard\" on the right",
-                                 L"AI 未準備：%ls に API Key が未設定です。下の「API キーを取得（Web）」または右上の「セットアップガイド」をクリック"),
+                swprintf_s(b, L3(L"AI 未就绪：%ls 还没有填写 API Key。点「获取 API Key（网页）」、「配置向导」，或改用无需 Key 的本地 Ollama Base URL（如 http://localhost:11434/v1）",
+                                 L"AI not ready: %ls has no API Key yet. Click \"Get API Key (Web)\", \"Setup Wizard\", or use a keyless local Ollama Base URL (e.g. http://localhost:11434/v1)",
+                                 L"AI 未準備：%ls に API Key が未設定です。「API キーを取得（Web）」「セットアップガイド」を使うか、キー不要のローカル Ollama Base URL（例：http://localhost:11434/v1）を設定してください"),
                            selName.c_str());
             } else {
-                std::wstring tail = k.size() > 4 ? k.substr(k.size() - 4)
-                                                 : std::wstring(L3(L"已填写", L"set", L"設定済み"));
+                std::wstring keyDesc;
+                if (k.empty()) {
+                    keyDesc = L3(L"未填写（兼容端点免 Key）", L"not set (keyless endpoint)", L"未設定（キー不要エンドポイント）");
+                } else {
+                    std::wstring tail = k.size() > 4 ? k.substr(k.size() - 4)
+                                                     : std::wstring(L3(L"已填写", L"set", L"設定済み"));
+                    if (g_lang == 1) keyDesc = L"set (…" + tail + L")";
+                    else if (g_lang == 2) keyDesc = L"設定済み（末尾 …" + tail + L"）";
+                    else keyDesc = L"已填写（尾号 …" + tail + L"）";
+                }
                 const wchar_t* onTxt = L3(L"开", L"On", L"オン");
                 const wchar_t* offTxt = L3(L"关", L"Off", L"オフ");
                 swprintf_s(b,
-                    L3(L"AI 已就绪：%ls，Key 已填写（…%ls），AI 模式：%ls，间隔 %d 秒\r\n思考模式：%ls，高级模式：%ls，当前仅显示 %ls 的配置",
-                       L"AI ready: %ls, Key set (…%ls), AI Mode: %ls, Interval %d s\r\nThinking: %ls, Advanced: %ls, Showing settings of %ls only",
-                       L"AI 準備完了：%ls、Key 設定済み（…%ls）、AI モード：%ls、間隔 %d 秒\r\n思考モード：%ls、アドバンス：%ls、%ls の設定のみ表示"),
-                    cc.model.empty() ? L"deepseek-flash" : cc.model.c_str(), tail.c_str(),
+                    L3(L"AI 已就绪：%ls，Key：%ls，AI 模式：%ls，间隔 %d 秒\r\n思考模式：%ls，高级模式：%ls，当前仅显示 %ls 的配置",
+                       L"AI ready: %ls, Key: %ls, AI Mode: %ls, Interval %d s\r\nThinking: %ls, Advanced: %ls, Showing settings of %ls only",
+                       L"AI 準備完了：%ls、Key：%ls、AI モード：%ls、間隔 %d 秒\r\n思考モード：%ls、アドバンス：%ls、%ls の設定のみ表示"),
+                    cc.model.empty() ? L"deepseek-flash" : cc.model.c_str(), keyDesc.c_str(),
                     cc.aiMode ? onTxt : offTxt, cc.interval,
                     cc.thinking ? onTxt : offTxt, cc.agent ? onTxt : offTxt, selName.c_str());
             }
@@ -1943,15 +1962,9 @@ static void ReloadPetUi(HWND hwnd) {
     GetPrivateProfileStringA("ai", "interval", "30", buf, 256, pi.c_str());
     int sec = atoi(buf);
     SendMessageW(ivCmb, CB_SETCURSEL, sec <= 10 ? 0 : sec <= 20 ? 1 : sec <= 30 ? 2 : sec <= 60 ? 3 : 4, 0);
-    HWND mdCmb = GetDlgItem(hwnd, 2037);
+    HWND mdEd = GetDlgItem(hwnd, 2037);
     GetPrivateProfileStringA("chat", "model", "deepseek-flash", buf, 256, pi.c_str());
-    int n = (int)SendMessageW(mdCmb, CB_GETCOUNT, 0, 0);
-    SendMessageW(mdCmb, CB_SETCURSEL, (WPARAM)-1, 0);
-    for (int i = 0; i < n; ++i) {
-        wchar_t w[64]{}; SendMessageW(mdCmb, CB_GETLBTEXT, i, (LPARAM)w);
-        char mb[128]{}; WideCharToMultiByte(CP_UTF8, 0, w, -1, mb, 128, nullptr, nullptr);
-        if (!strcmp(mb, buf)) { SendMessageW(mdCmb, CB_SETCURSEL, i, 0); break; }
-    }
+    { wchar_t w[256]{}; MultiByteToWideChar(CP_UTF8, 0, buf, -1, w, 256); SetWindowTextW(mdEd, w); }
     GetPrivateProfileStringA("chat", "apikey", "", buf, 256, pi.c_str());
     { wchar_t w[256]{}; MultiByteToWideChar(CP_UTF8, 0, buf, -1, w, 256); SetWindowTextW(GetDlgItem(hwnd, 2040), w); }
     GetPrivateProfileStringA("chat", "base", "", buf, 256, pi.c_str());
@@ -2119,10 +2132,11 @@ static void WizUpdateMcLabel(HWND hwnd) {
     SetWindowTextW(GetDlgItem(hwnd, 3011), s.c_str());
 }
 static std::wstring WizGetModel(HWND hwnd) {
-    wchar_t m[64]{};
+    wchar_t m[256]{};
     HWND c = GetDlgItem(hwnd, 3023);
-    if (c) SendMessageW(c, WM_GETTEXT, 64, (LPARAM)m);
-    return m[0] ? m : L"deepseek-flash";
+    if (c) SendMessageW(c, WM_GETTEXT, 256, (LPARAM)m);
+    std::wstring s = TrimWCtl(m);
+    return s.empty() ? std::wstring(L"deepseek-flash") : s;
 }
 static void WizShowStep(HWND hwnd, int step) {
     if (step < 1) step = 1;
@@ -2157,9 +2171,9 @@ static void WizShowStep(HWND hwnd, int step) {
         bool syncAll = SendMessageW(GetDlgItem(hwnd, 3024), BM_GETCHECK, 0, 0) == BST_CHECKED;
         std::wstring keyTxt;
         if (key.empty()) {
-            keyTxt = L3(L"未填写（稍后可在「AI 配置」页填写）",
-                        L"Not set (fill later in the AI page)",
-                        L"未入力（後で「AI 設定」ページで入力）");
+            keyTxt = L3(L"未填写（本地兼容服务可免 Key；稍后可在「AI 配置」页填写）",
+                        L"Not set (keyless local/compatible endpoints are supported; fill later in the AI page)",
+                        L"未入力（ローカル互換エンドポイントはキー不要。後で「AI 設定」ページで入力）");
         } else {
             std::wstring tail = key.size() > 4 ? key.substr(key.size() - 4) : std::wstring(L"****");
             if (g_lang == 1) keyTxt = L"Set (last 4: …" + tail + L")";
@@ -2215,7 +2229,8 @@ static void WizShowStep(HWND hwnd, int step) {
     }
 }
 static void WizSendStr(int pet, DWORD cmd, const std::wstring& w) {
-    if (!g_have || w.empty()) return;
+    if (!g_have) return;
+    if (w.empty() && cmd != IPC_KEY) return;
     IpcSendPet(pet, cmd, w.c_str(), (DWORD)((w.size() + 1) * sizeof(wchar_t)));
 }
 static void WizFinish(HWND hwnd) {
@@ -2306,7 +2321,7 @@ static LRESULT CALLBACK WizardWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             L"欢迎使用 WinCraft 桌面宠物！\r\n\r\n"
             L"接下来只需要 3 件小事就能开始：\r\n\r\n"
             L"① 指定 Minecraft 资源：选择正版原版 26.1 的 .minecraft 根目录（只读取，不修改游戏文件）。\r\n"
-            L"② 配置 AI 对话：填入 API Key / Base URL / 模型（默认 DeepSeek，一次可同步到全部 1~4 号宠物）。\r\n"
+            L"② 配置 AI 对话：填入 Base URL / 模型 / API Key（默认预设 DeepSeek，也可接 Ollama 等 OpenAI 兼容端点；API Key 可留空，一次可同步到全部 1~4 号宠物）。\r\n"
             L"③ 启动并开始玩：pet.exe 会站在任务栏上，控制面板和 petchat 都可以和它聊天、下指令。\r\n\r\n"
             L"每只宠物都有独立的配置、人设、记忆、物品栏、聊天历史与会话，保存在\r\n"
             L"%APPDATA%\\WinCraft\\pets\\1~4\\ 下；所有设置稍后都能在控制面板里继续调整。\r\n\r\n"
@@ -2325,25 +2340,23 @@ static LRESULT CALLBACK WizardWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             L"没有正确资源时 pet.exe 会显示 Not ready，选好目录后会自动开始加载（进度条在总览页）。",
             3012, 2, g_fontSmall, SS_LEFT);
         
-        wstatic(24, 74, 200, 18, L"API Key（sk-...）", 0, 3, g_font, SS_LEFT);
+        wstatic(24, 74, 200, 18, L"API Key（可留空）", 0, 3, g_font, SS_LEFT);
         wedit(24, 94, 512, 26, 3020, 3, ES_PASSWORD, L"sk-...");
         wcheck(24, 126, 160, 20, L"显示 API Key", 3028, 3);
         wstatic(24, 152, 200, 18, L"Base URL", 0, 3, g_font, SS_LEFT);
         wedit(24, 172, 512, 26, 3022, 3, 0, L"https://api.deepseek.com");
         wstatic(24, 208, 60, 18, L"模型", 0, 3, g_font, SS_LEFT);
-        HWND md = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_TABSTOP,
-                                  90, 202, 230, 180, hwnd, (HMENU)3023, nullptr, nullptr);
-        for (const wchar_t* s : { L"deepseek-flash", L"deepseek-chat", L"deepseek-reasoner", L"deepseek-v4-pro" })
-            SendMessageW(md, CB_ADDSTRING, 0, (LPARAM)s);
-        SendMessageW(md, WM_SETFONT, (WPARAM)g_font, TRUE);
-        tag(md, 3);
+        {
+            HWND mdEd = wedit(90, 202, 446, 26, 3023, 3, 0, L"deepseek-flash / qwen2.5:7b");
+            SendMessageW(mdEd, EM_SETLIMITTEXT, 255, 0);
+        }
         wcheck(24, 236, 512, 20, L"同时应用到 1~4 号所有宠物（各自名字 / 人设 / 记忆 / 历史不变）", 3024, 3);
         wbtn(24, 270, 224, 32, L"填入 DeepSeek 推荐配置", 3025, 3);
         wbtn(260, 270, 210, 32, L"打开网页获取 API Key", 3026, 3);
         wstatic(24, 314, 512, 96,
-            L"推荐使用 DeepSeek：Base URL 填 https://api.deepseek.com，模型选 deepseek-flash；\r\n"
-            L"API Key 可在 platform.deepseek.com 创建。也可以先跳过，稍后在「AI 配置」页填写。\r\n"
-            L"API Key 只保存在本机 %APPDATA%\\WinCraft\\pets\\N\\config.ini，不会上传到其它地方。",
+            L"兼容 OpenAI Chat Completions：Base URL 可填 https://api.deepseek.com 或本地 Ollama http://localhost:11434/v1；模型可直接输入任意名称（如 deepseek-flash、qwen2.5:7b）。\r\n"
+            L"本地 Ollama 的 API Key 可留空；DeepSeek 的 Key 可在 platform.deepseek.com 创建。也可以先跳过，稍后在「AI 配置」页填写。\r\n"
+            L"配置只保存在本机 %APPDATA%\\WinCraft\\pets\\N\\config.ini，不会上传到其它地方。",
             3027, 3, g_fontSmall, SS_LEFT);
         
         wstatic(24, 70, 512, 212, L"", 3030, 4, g_font, SS_LEFT);
@@ -2360,14 +2373,7 @@ static LRESULT CALLBACK WizardWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         WizUpdateMcLabel(hwnd);
         SetWindowTextW(GetDlgItem(hwnd, 3020), g_wizKeyInit.c_str());
         SetWindowTextW(GetDlgItem(hwnd, 3022), g_wizBaseInit.empty() ? L"https://api.deepseek.com" : g_wizBaseInit.c_str());
-        {
-            int n = (int)SendMessageW(md, CB_GETCOUNT, 0, 0), sel = 0;
-            for (int i = 0; i < n; ++i) {
-                wchar_t w[64]{}; SendMessageW(md, CB_GETLBTEXT, i, (LPARAM)w);
-                if (g_wizModelInit == w) { sel = i; break; }
-            }
-            SendMessageW(md, CB_SETCURSEL, sel, 0);
-        }
+        SetWindowTextW(GetDlgItem(hwnd, 3023), g_wizModelInit.empty() ? L"deepseek-flash" : g_wizModelInit.c_str());
         SendMessageW(GetDlgItem(hwnd, 3024), BM_SETCHECK, IsFirstRunSetup() ? BST_CHECKED : BST_UNCHECKED, 0);
         SendMessageW(GetDlgItem(hwnd, 3031), BM_SETCHECK, BST_CHECKED, 0);
         SendMessageW(GetDlgItem(hwnd, 3032), BM_SETCHECK, BST_CHECKED, 0);
@@ -2440,7 +2446,7 @@ static LRESULT CALLBACK WizardWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         }
         case 3025:
             SetWindowTextW(GetDlgItem(hwnd, 3022), L"https://api.deepseek.com");
-            SendMessageW(GetDlgItem(hwnd, 3023), CB_SETCURSEL, 0, 0);
+            SetWindowTextW(GetDlgItem(hwnd, 3023), L"deepseek-flash");
             break;
         case 3026:
             ShellExecuteW(nullptr, L"open", L"https://platform.deepseek.com/api_keys", nullptr, nullptr, SW_SHOWNORMAL);
@@ -2767,12 +2773,12 @@ static LRESULT CALLBACK CtrlWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         group(L"模型与连接（每只宠物独立）", 16, 202, 568, 246);
         label(32, 224, L"模型", 60);
         {
-            HWND mdCmb = setpg(CreateWindowExW(0, L"COMBOBOX", L"",
-                                               WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_TABSTOP,
-                                               OX + 110, 218, 230, 180, hwnd, (HMENU)2037, nullptr, nullptr));
-            for (const wchar_t* s : { L"deepseek-flash", L"deepseek-chat", L"deepseek-reasoner", L"deepseek-v4-pro" })
-                SendMessageW(mdCmb, CB_ADDSTRING, 0, (LPARAM)s);
-            SendMessageW(mdCmb, WM_SETFONT, (WPARAM)g_font, TRUE);
+            HWND mdEd = setpg(CreateWindowExW(0, L"EDIT", L"",
+                                              WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL,
+                                              OX + 110, 220, 230, 26, hwnd, (HMENU)2037, nullptr, nullptr));
+            SendMessageW(mdEd, WM_SETFONT, (WPARAM)g_font, TRUE);
+            SendMessageW(mdEd, EM_SETLIMITTEXT, 255, 0);
+            SendMessageW(mdEd, (UINT)(0x1501), TRUE, (LPARAM)L"deepseek-flash / qwen2.5:7b");
         }
         {
             HWND sh = setpg(CreateWindowExW(0, L"BUTTON", L"显示 API Key",
@@ -2790,7 +2796,7 @@ static LRESULT CALLBACK CtrlWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SendMessageW(keyEd, WM_SETFONT, (WPARAM)g_font, TRUE);
             SendMessageW(keyEd, (UINT)(0x1501), TRUE, (LPARAM)L"sk-...");
         }
-        flatBtn(L"保存 Key / URL", 372, 276, 196, 26, 2089);
+        flatBtn(L"保存 Key / URL / 模型", 372, 276, 196, 26, 2089);
         label(32, 312, L"Base URL", 80);
         {
             HWND baseEd = setpg(CreateWindowExW(0, L"EDIT", L"",
@@ -3443,18 +3449,14 @@ static LRESULT CALLBACK CtrlWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         }
         case 2037: {   
-            if (HIWORD(wp) != CBN_SELCHANGE) break;
-            wchar_t w[64]{};
-            SendMessageW((HWND)lp, CB_GETLBTEXT,
-                         SendMessageW((HWND)lp, CB_GETCURSEL, 0, 0), (LPARAM)w);
-            if (w[0]) {
-                if (g_have) IpcSendStr(IPC_MODEL, w);
-                if (!LiveCtl() || !g_have) {
-                    char mb[128]{};
-                    WideCharToMultiByte(CP_UTF8, 0, w, -1, mb, 128, nullptr, nullptr);
-                    IniSet("chat", "model", mb);
-                }
-            }
+            if (HIWORD(wp) != EN_KILLFOCUS) break;
+            wchar_t w[256]{}; GetWindowTextW((HWND)lp, w, 256);
+            std::wstring model = TrimWCtl(w);
+            if (model.empty()) model = L"deepseek-flash";
+            char mb[512]{};
+            WideCharToMultiByte(CP_UTF8, 0, model.c_str(), -1, mb, 512, nullptr, nullptr);
+            IniSet("chat", "model", mb);
+            if (g_have) IpcSendStr(IPC_MODEL, model.c_str());
             break;
         }
         case 2038: {   
@@ -3649,7 +3651,7 @@ static LRESULT CALLBACK CtrlWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         case 2082: { 
             SetWindowTextW(GetDlgItem(hwnd, 2044), L"https://api.deepseek.com");
-            SendMessageW(GetDlgItem(hwnd, 2037), CB_SETCURSEL, 0, 0);
+            SetWindowTextW(GetDlgItem(hwnd, 2037), L"deepseek-flash");
             IniSet("chat", "base", "https://api.deepseek.com");
             IniSet("chat", "model", "deepseek-flash");
             if (g_have) {
@@ -3690,10 +3692,10 @@ static LRESULT CALLBACK CtrlWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                           nullptr, nullptr, SW_SHOWNORMAL);
             break;
         case 2089: { 
-            wchar_t wk[512]{}, wb[512]{}, wm[64]{};
+            wchar_t wk[512]{}, wb[512]{}, wm[256]{};
             GetWindowTextW(GetDlgItem(hwnd, 2040), wk, 512);
             GetWindowTextW(GetDlgItem(hwnd, 2044), wb, 512);
-            SendMessageW(GetDlgItem(hwnd, 2037), WM_GETTEXT, 64, (LPARAM)wm);
+            SendMessageW(GetDlgItem(hwnd, 2037), WM_GETTEXT, 256, (LPARAM)wm);
             std::wstring key = TrimWCtl(wk), base = TrimWCtl(wb), model = TrimWCtl(wm);
             if (base.empty()) base = L"https://api.deepseek.com";
             if (model.empty()) model = L"deepseek-flash";

@@ -72,12 +72,27 @@ static const char* kAutoTail =
     "SAY 台词全程最多 2 行；禁止解释、禁止 markdown、禁止编号，每行只写一个动作。台词里不要英文引号。";
 
 
+static std::string TrimStr(std::string s) {
+    size_t a = 0, b = s.size();
+    while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n')) ++a;
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n')) --b;
+    return s.substr(a, b - a);
+}
 static bool PetHasKey(int petId) {
+    std::string path = petcfg::ConfigPathA(petId);
     char buf[256]{};
-    GetPrivateProfileStringA("chat", "apikey", "", buf, 256, petcfg::ConfigPathA(petId).c_str());
-    if (buf[0]) return true;
+    GetPrivateProfileStringA("chat", "apikey", "", buf, 256, path.c_str());
+    if (!TrimStr(buf).empty()) return true;
     char env[256]{};
-    return GetEnvironmentVariableA("DEEPSEEK_API_KEY", env, 256) != 0 && env[0] != 0;
+    if (GetEnvironmentVariableA("DEEPSEEK_API_KEY", env, 256) && !TrimStr(env).empty()) return true;
+    if (GetEnvironmentVariableA("OPENAI_API_KEY", env, 256) && !TrimStr(env).empty()) return true;
+    GetPrivateProfileStringA("chat", "base", "https://api.deepseek.com", buf, 256, path.c_str());
+    std::string b = TrimStr(buf);
+    for (char& c : b) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+    while (!b.empty() && b.back() == '/') b.pop_back();
+    if (b.empty()) return false;
+    // Local/custom OpenAI-compatible endpoints (e.g. Ollama) may not need an API key.
+    return b.find("deepseek.com") == std::string::npos;
 }
 
 

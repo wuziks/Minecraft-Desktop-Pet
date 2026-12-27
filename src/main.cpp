@@ -3773,11 +3773,11 @@ static LRESULT CALLBACK IpcWndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         return TRUE;
     }
     case IPC_MODEL: {      
-        wchar_t buf[64]{};
-        IpcReadStr(cds, buf, 64);
+        wchar_t buf[256]{};
+        IpcReadStr(cds, buf, 256);
         if (buf[0]) {
-            char mb[128]{};
-            WideCharToMultiByte(CP_UTF8, 0, buf, -1, mb, 128, nullptr, nullptr);
+            char mb[512]{};
+            WideCharToMultiByte(CP_UTF8, 0, buf, -1, mb, 512, nullptr, nullptr);
             petcfg::EnsurePetDirs(petId);
             WritePrivateProfileStringA("chat", "model", mb, petcfg::ConfigPathA(petId).c_str());
         }
@@ -3786,12 +3786,11 @@ static LRESULT CALLBACK IpcWndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case IPC_KEY: {        
         wchar_t buf[256]{};
         IpcReadStr(cds, buf, 256);
-        if (buf[0]) {
-            char mb[512]{};
-            WideCharToMultiByte(CP_UTF8, 0, buf, -1, mb, 512, nullptr, nullptr);
-            petcfg::EnsurePetDirs(petId);
-            WritePrivateProfileStringA("chat", "apikey", mb, petcfg::ConfigPathA(petId).c_str());
-        }
+        char mb[512]{};
+        WideCharToMultiByte(CP_UTF8, 0, buf, -1, mb, 512, nullptr, nullptr);
+        petcfg::EnsurePetDirs(petId);
+        // Empty is valid (keyless OpenAI-compatible endpoints such as Ollama).
+        WritePrivateProfileStringA("chat", "apikey", mb, petcfg::ConfigPathA(petId).c_str());
         return TRUE;
     }
     case IPC_THINK: {      
