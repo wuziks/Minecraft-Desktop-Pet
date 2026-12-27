@@ -2,6 +2,8 @@ name: m0-baseline
 
 on:
   push:
+    branches:
+      - trae/m0-baseline
   pull_request:
   workflow_dispatch:
 
@@ -11,11 +13,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Configure (Release x64)
-        run: cmake -S . -B build -A x64
-
-      - name: Build
-        run: cmake --build build --config Release --parallel
+      # build.ps1 auto-detects the newest installed Visual Studio (VS2026 / VS2022)
+      # and prints the actual CMake generator read from build\CMakeCache.txt.
+      - name: Build (Release x64)
+        shell: pwsh
+        run: .\build.ps1
 
       - name: Verify artifacts
         shell: pwsh
@@ -54,6 +56,41 @@ jobs:
           $env:PET_REPLAY_OUT = Join-Path $PWD "replay_ci.log"
           powershell -ExecutionPolicy Bypass -File tools\run_replay.ps1 `
             -Exe build\Release\pet.exe -Script tests\replay\01_idle.txt -Out $env:PET_REPLAY_OUT
+
+      - name: Stage portable package
+        shell: pwsh
+        run: |
+          $stage = Join-Path $PWD "dist\m0-windows-x64"
+          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage "build\Release") | Out-Null
+          foreach ($exe in @("pet.exe", "petctl.exe", "petchat.exe")) {
+            Copy-Item -Force (Join-Path $PWD "build\Release\$exe") (Join-Path $stage "build\Release\$exe")
+          }
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage "tools") | Out-Null
+          Copy-Item -Recurse -Force (Join-Path $PWD "tools\*") (Join-Path $stage "tools")
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage "tests\replay") | Out-Null
+          Copy-Item -Recurse -Force (Join-Path $PWD "tests\replay\*") (Join-Path $stage "tests\replay")
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage "docs") | Out-Null
+          Copy-Item -Force (Join-Path $PWD "docs\m0-baseline.md") (Join-Path $stage "docs\m0-baseline.md")
+
+          # The package must not contain MC assets or screenshots.
+          $forbidden = Get-ChildItem -Recurse -File $stage | Where-Object {
+            $_.Extension -in @(".png", ".jpg", ".jpeg", ".jar")
+          }
+          if ($forbidden) {
+            throw "unexpected MC asset or screenshot in package: $($forbidden.FullName -join ', ')"
+          }
+          Get-ChildItem -Recurse -File $stage | ForEach-Object {
+            Write-Host $_.FullName.Substring($stage.Length + 1)
+          }
+
+      - name: Upload portable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: m0-windows-x64
+          path: dist/m0-windows-x64
+          retention-days: 30
+          if-no-files-found: error
 
       - name: Upload replay output (informational)
         if: always()
