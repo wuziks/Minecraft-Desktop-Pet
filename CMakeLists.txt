@@ -45,6 +45,7 @@ add_executable(pet WIN32
     src/player.cpp
     src/model.cpp
     src/sound.cpp
+    src/debug_hooks.cpp
     src/stb_vorbis_impl.c
     src/miniz.c
     src/pet.rc

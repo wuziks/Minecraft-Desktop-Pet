@@ -1,0 +1,7 @@
+# Switch pet 1 to survival, then run the "jump" skill once.
+ipc IPC_GAMEMODE 1 num:1
+wait 30
+state survival30
+ipc IPC_SKILL 1 str:jump
+wait 30
+state after_jump

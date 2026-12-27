@@ -1,5 +1,6 @@
 
 #include "mining.h"
+#include "debug_hooks.h"
 #include "globals.h"
 #include "json_text.h"
 #include "mc_files.h"
@@ -120,7 +121,7 @@ void ReportQuartiles(MiningState& ms, const char* tag) {
 
 struct LootDice {
     uint64_t state;
-    LootDice() : state(0xA24BAED4963EE407ULL ^ (uint64_t)GetTickCount64()) {}
+    LootDice() : state(0xA24BAED4963EE407ULL ^ (uint64_t)dbg::SimMillis()) {}
     uint32_t Next32() {
         state += 0x9E3779B97F4A7C15ULL;
         uint64_t z = state;
@@ -491,7 +492,7 @@ int AiMineRequest(Pet& pt, int col, int row, int deep, int blockId) {
     if (!InBlockInteractionRange(pt, col, row, deep)) {
         if (ms.active && ms.ai) ResetMining(pt);
         static unsigned long long lastLog = 0;
-        unsigned long long now = GetTickCount64();
+        unsigned long long now = dbg::SimMillis();
         if (now - lastLog > 1500) {
             lastLog = now;
             Glog("[mine] ai out of reach cell=(%d,%d,%d) range=%.2f\n",
@@ -505,7 +506,7 @@ int AiMineRequest(Pet& pt, int col, int row, int deep, int blockId) {
         return -1;
     }
     if (ms.delay > 0) {
-        ms.lastReqMs = GetTickCount64();
+        ms.lastReqMs = dbg::SimMillis();
         return 0;
     }
     const int sel = std::clamp(pt.hotbarSel, 0, 8);
@@ -513,10 +514,10 @@ int AiMineRequest(Pet& pt, int col, int row, int deep, int blockId) {
     const bool sameTarget = ms.active && ms.ai && ms.col == col && ms.row == row &&
                             ms.deep == deep && ms.blockId == blockId && ms.toolSlot == sel &&
                             ms.toolItem == tool.item && ms.toolDamage == tool.damage;
-    ms.lastReqMs = GetTickCount64();
+    ms.lastReqMs = dbg::SimMillis();
     if (sameTarget) return 0;
     ResetMining(pt);
-    ms.lastReqMs = GetTickCount64();
+    ms.lastReqMs = dbg::SimMillis();
     const float first = TickBreakProgress(pt, bp, tool, false);
     if (first <= 0.0F) return -1;
     if (first >= 1.0F) {

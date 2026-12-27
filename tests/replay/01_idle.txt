@@ -1,0 +1,6 @@
+# M0 baseline replay: pet 1 idles on the taskbar for 120 fixed steps (1/120 s each).
+# Expected: identical hash on every run of the same build.
+wait 60
+state idle60
+wait 60
+state idle120

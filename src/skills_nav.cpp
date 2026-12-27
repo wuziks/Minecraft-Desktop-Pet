@@ -10,6 +10,7 @@
 #include "skill.h"
 #include "skills_common.h"
 #include "log.h"
+#include "debug_hooks.h"
 
 namespace {
 
@@ -78,7 +79,7 @@ public:
     bool tick(float dt) override {
         t_ += dt;
         POINT c;
-        if (!GetCursorPos(&c)) return false;
+        if (!dbg::CursorPos(&c)) return false;
         float d = (float)c.x - g_p.x;
         walkDir_ = 0;
         if (std::fabs(d) > 36.0f) walkDir_ = d > 0 ? 1 : -1;   
@@ -275,7 +276,7 @@ static Goal* WalkMake(const wchar_t* arg) {
     float tx;
     if (s.size() && _wcsicmp(s.c_str(), L"CURSOR") == 0) {
         POINT c;
-        if (!GetCursorPos(&c)) return nullptr;
+        if (!dbg::CursorPos(&c)) return nullptr;
         tx = (float)c.x;
     } else {
         tx = (float)_wtoi(s.c_str());

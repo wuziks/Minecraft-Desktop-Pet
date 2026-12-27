@@ -8,6 +8,7 @@
 #include "lighting.h"
 #include "sound.h"
 #include "log.h"
+#include "debug_hooks.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -290,7 +291,7 @@ void MoveDroppedStack(DroppedStack& e) {
             }
         }
     }
-    const float screenBlocks = (float)GetSystemMetrics(SM_CXSCREEN) / std::max(1.0f, BlockSize());
+    const float screenBlocks = (float)dbg::ScreenW() / std::max(1.0f, BlockSize());
     if (nx - hw < 0.0f) { nx = hw; hitX = true; }
     if (nx + hw > screenBlocks) { nx = screenBlocks - hw; hitX = true; }
 

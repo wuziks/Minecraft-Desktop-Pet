@@ -10,6 +10,8 @@
 #include <cstdarg>
 #include <cstdio>
 #include <algorithm>
+#include <unordered_map>
+#include "debug_hooks.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -3183,7 +3185,12 @@ void Renderer::EnsureVB(size_t vertCount) {
     if (SUCCEEDED(dev->CreateBuffer(&bd, nullptr, &vb))) vbCap = cap;
 }
 
+void Renderer::SetDebugTag(const std::string& tag) {
+    dbgTag = tag.empty() ? "unnamed" : tag;
+}
+
 void Renderer::EndFrame() {
+    if (dbg::FrameDumpEnabled()) DebugDumpFrame();
     size_t total = shadowVerts.size() + tagBgVerts.size() + meshVerts.size()
                  + capeVerts.size() + tagVerts.size();
     for (int s = 1; s < N_SKIN_SLOTS; ++s) total += meshSlotVerts[s].size() + capeSlotVerts[s].size();
@@ -3397,4 +3404,150 @@ void Renderer::EndFrame() {
         }
     }
     swap->Present(0, 0);
+}
+
+// M0 基线夹具：按 EndFrame 的绘制顺序输出每个桶的顶点数/是否可绘制，
+// 并对实际提交的顶点流做 FNV-1a 哈希（不含贴图像素，可提交仓库）。
+void Renderer::DebugDumpFrame() {
+    // 按 tag 连续编号（同一 tag 的窗口重建后继续递增，避免同文件出现重复 frame）
+    static std::unordered_map<std::string, unsigned long long> tagFrames;
+    unsigned long long frameNo = ++tagFrames[dbgTag];
+    dbgFrame = frameNo;
+    int maxFrames = dbg::FrameDumpMax();
+    if (frameNo > (unsigned long long)maxFrames) return;
+
+    struct Rec { std::string key; size_t n; bool drawn; };
+    std::vector<Rec> recs;
+    recs.reserve(96);
+    uint64_t hash = dbg::Fnv1a64("", 0);
+    size_t total = 0;
+    auto add = [&](const std::string& key, const std::vector<Vert>& vv, bool srvOk) {
+        if (vv.empty()) return;
+        recs.push_back({ key, vv.size(), srvOk });
+        total += vv.size();
+        if (!srvOk) return;
+        for (const Vert& v : vv) {
+            const float vals[10] = { v.x, v.y, v.z, v.u, v.v, v.r, v.g, v.b, v.a, v.w };
+            hash = dbg::Fnv1a64(vals, sizeof(vals), hash);
+        }
+    };
+    auto mk = [](const char* p, int i) { return std::string(p) + std::to_string(i); };
+    auto btexName = [&](int i) -> std::string {
+        if (i >= 0 && i < N_BLOCK_DEF) return g_sideNames[i];
+        for (const TopEnt& te : g_topEnts) if (defTopIdx[te.defId] == i) return te.name;
+        for (const FrontEnt& fe : g_frontEnts) if (defFrontIdx[fe.defId] == i) return fe.name;
+        if (i == furnaceFrontLitIdx) return "furnace_front_on";
+        return "block_slot_" + std::to_string(i);
+    };
+    auto guiName = [&](int i) -> std::string {
+        if (i >= GT_TOP_SEL && i < GT_TOP_SEL + 7) return "gui/tab_top_selected_" + std::to_string(i - GT_TOP_SEL + 1);
+        if (i >= GT_TOP_UNSEL && i < GT_TOP_UNSEL + 7) return "gui/tab_top_unselected_" + std::to_string(i - GT_TOP_UNSEL + 1);
+        if (i >= GT_BOT_SEL && i < GT_BOT_SEL + 7) return "gui/tab_bottom_selected_" + std::to_string(i - GT_BOT_SEL + 1);
+        if (i >= GT_BOT_UNSEL && i < GT_BOT_UNSEL + 7) return "gui/tab_bottom_unselected_" + std::to_string(i - GT_BOT_UNSEL + 1);
+        switch (i) {
+        case GT_ITEMS_BG: return "gui/tab_items";
+        case GT_INV_BG: return "gui/tab_inventory";
+        case GT_SCROLLER: return "gui/scroller";
+        case GT_SCROLLER_DIS: return "gui/scroller_disabled";
+        case GT_TEXT_FIELD: return "gui/text_field";
+        case GT_TEXT_FIELD_HL: return "gui/text_field_highlighted";
+        case GT_SURV_INV: return "gui/inventory";
+        case GT_HEART_BG: return "gui/heart_container";
+        case GT_HEART_FULL: return "gui/heart_full";
+        case GT_HEART_HALF: return "gui/heart_half";
+        case GT_FOOD_EMPTY: return "gui/food_empty";
+        case GT_FOOD_FULL: return "gui/food_full";
+        case GT_FOOD_HALF: return "gui/food_half";
+        case GT_ASCII_FONT: return "gui/ascii_font";
+        case GT_WHITE: return "gui/white";
+        case GT_XP_BG: return "gui/xp_bg";
+        case GT_XP_FILL: return "gui/xp_fill";
+        case GT_HEART_BG_BLINK: return "gui/heart_container_blinking";
+        case GT_HEART_FULL_BLINK: return "gui/heart_full_blinking";
+        case GT_HEART_HALF_BLINK: return "gui/heart_half_blinking";
+        case GT_CRAFTING: return "gui/crafting_table";
+        case GT_FURNACE: return "gui/furnace";
+        case GT_FURNACE_LIT: return "gui/furnace_lit_progress";
+        case GT_FURNACE_BURN: return "gui/furnace_burn_progress";
+        default: break;
+        }
+        return "gui/tex_" + std::to_string(i);
+    };
+
+    auto has = [](const auto& p) -> bool { return p.Get() != nullptr; };
+    const bool whiteOk = has(whiteSrv);
+    add("wDepth", wDepthVerts, whiteOk);
+    for (int i = 0; i < nBtex; ++i) {
+        bool ok = has(btex[i].srv);
+        std::string nm = btexName(i);
+        add("block:" + nm, blockVerts[i], ok);
+        add("part:" + nm, partVerts[i], ok);
+    }
+    add("bed", bedVerts, has(bedTex.srv));
+    bool crumbOk = has(psCrumbling) && has(blendCrumbling);
+    for (int i = 0; i < 10; ++i)
+        add("destroy:" + std::to_string(i), destroyVerts[i], crumbOk && has(destroyTex[i].srv));
+    add("wSolid", wSolidVerts, whiteOk);
+    for (int i = 0; i < N_ITEM_DEF; ++i)
+        add(std::string("item:") + g_itemNames[i], itemVerts[i], has(itemTex[i].srv));
+    for (int i = 0; i < N_NEW_ITEM_DEF; ++i) {
+        const mc::ItemProps* ip = mc::ItemById(NEW_ITEM_BASE + i);
+        add(std::string("new_item:") + (ip ? ip->vanilla : "?"), newItemVerts[i], has(newItemTex[i].srv));
+    }
+    add("bed_item", bedItemVerts, has(bedItemTex.srv));
+    add("shadow", shadowVerts, has(shadowSrv));
+    add("tag_bg", tagBgVerts, whiteOk);
+    add("mesh", meshVerts, has(skinSrv));
+    for (int s = 1; s < N_SKIN_SLOTS; ++s)
+        add(mk("mesh_slot", s), meshSlotVerts[s], has(skinSlotSrv[s]));
+    for (int i = 0; i < N_ITEM_DEF; ++i) {
+        bool useSpear = (i >= 35 && i <= 41 && has(spearHeldTex[i - 35].srv));
+        bool ok = useSpear ? true : has(itemTex[i].srv);
+        add(std::string("held:") + g_itemNames[i], heldVerts[i], ok);
+    }
+    for (int b = 0; b < 3; ++b)
+        add(mk("bow_pull", b), bowPullVerts[b], has(bowPullTex[b].srv));
+    add("held_trident", heldTridentVerts, has(tridentTex.srv));
+    add("arrow", arrowVerts, has(arrowsTex.srv));
+    add("crit", critVerts, has(critTex.srv));
+    for (int i = 0; i < N_MOB_TEX; ++i)
+        add(mk("mob", i), mobVerts[i], has(mobTex[i].srv));
+    add("wGlass", wGlassVerts, whiteOk);
+    for (const auto& tg : wTexGroups) {
+        bool ok = tg.first >= 0 && tg.first < (int)dynSrv.size() && has(dynSrv[tg.first]);
+        add("dyn_tex:" + std::to_string(tg.first), tg.second, ok);
+    }
+    add("cape", capeVerts, capeOfThisFrame ? has(capeOfSrv) : has(capeSrv));
+    for (int s = 1; s < N_SKIN_SLOTS; ++s) {
+        bool ok = capeSlotOf[s] ? has(capeOfSlotSrv[s]) : has(capeSlotSrv[s]);
+        add(mk("cape_slot", s), capeSlotVerts[s], ok);
+    }
+    add("tag", tagVerts, has(tagSrv));
+    int speechSlot = SpeechTexSlot();
+    bool speechOk = speechSlot >= 0 && speechSlot < (int)dynSrv.size() && has(dynSrv[speechSlot]);
+    add("speech", speechVerts, speechOk);
+    add("ui_hot", uiHotVerts, has(hotbar.srv));
+    add("ui_sel", uiSelVerts, has(hotbarSel.srv));
+    for (int i = 0; i < N_GUI_TEX; ++i)
+        add("gui:" + guiName(i), guiVerts[i], has(guiTex[i].srv));
+    add("overlay", overlayVerts, whiteOk);
+
+    int draws = 0;
+    for (const auto& r : recs) if (r.drawn) ++draws;
+
+    char head[512];
+    snprintf(head, sizeof head,
+             "{\"tag\":\"%s\",\"frame\":%llu,\"w\":%u,\"h\":%u,\"wvp\":%d,\"fps\":%.2f,"
+             "\"total\":%zu,\"draws\":%d,\"hash\":\"%016llx\",\"buckets\":[",
+             dbgTag.c_str(), frameNo, cw, ch, hasWvp ? 1 : 0, (double)dbg::MeasuredFps(),
+             total, draws, (unsigned long long)hash);
+    std::string line = head;
+    for (size_t i = 0; i < recs.size(); ++i) {
+        char item[512];
+        snprintf(item, sizeof item, "%s{\"k\":\"%s\",\"n\":%zu,\"d\":%d}",
+                 i ? "," : "", recs[i].key.c_str(), recs[i].n, recs[i].drawn ? 1 : 0);
+        line += item;
+    }
+    line += "]}";
+    dbg::AppendFrameDump(dbgTag, line);
 }

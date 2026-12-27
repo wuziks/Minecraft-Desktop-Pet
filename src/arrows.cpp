@@ -13,6 +13,7 @@
 #include "arrows.h"
 #include "mobs.h"
 #include "pick.h"
+#include "debug_hooks.h"
 
 
 std::vector<Arrow> g_arrows;
@@ -60,8 +61,8 @@ float ArrowLaunchPower(float chargeF) {
 void ResolveLaunchVector(LaunchVector& vec, float speedPx, float bs, bool trident) {
     float vx, vy, vz;
     g_p.GetViewVec(vx, vy, vz);
-    const bool inward = (GetAsyncKeyState('W') & 0x8000) != 0;
-    const bool outward = (GetAsyncKeyState('S') & 0x8000) != 0;
+    const bool inward = (dbg::AsyncKeyState('W') & 0x8000) != 0;
+    const bool outward = (dbg::AsyncKeyState('S') & 0x8000) != 0;
     const bool crossLayer = inward || outward;
     if (crossLayer) g_p.GetViewVecAt(g_p.AimYawTarget(), vx, vy, vz);
 
@@ -81,7 +82,7 @@ void ResolveLaunchVector(LaunchVector& vec, float speedPx, float bs, bool triden
     vec.viewScale = std::clamp(std::sqrt(dx * dx + dy * dy), 0.15f, 1.0f);
     if (inward) {
         POINT mp;
-        GetCursorPos(&mp);
+        dbg::CursorPos(&mp);
         const int tc = (int)std::floor(((float)mp.x - g_worldOx) / bs);
         const int tr = (int)std::floor((g_worldGround - (float)mp.y) / bs);
         vec.depthEnd = (tr >= 0 && g_worldBg.count(CellKey(tc, tr))) ? 1.5f : 2.5f;
@@ -384,8 +385,8 @@ void UpdateArrows(float dt) {
     g_arrows.erase(std::remove_if(g_arrows.begin(), g_arrows.end(), [&](const Arrow& a) {
         if (a.stuck < 0.0f) return true;
         if (a.stuck > 0.0f) return false;
-        const int sw = GetSystemMetrics(SM_CXSCREEN);
-        const int sh = GetSystemMetrics(SM_CYSCREEN);
+        const int sw = dbg::ScreenW();
+        const int sh = dbg::ScreenH();
         return a.x < -200 || a.x > sw + 200 || a.y > sh + 200 || a.y < -200;
     }), g_arrows.end());
 }

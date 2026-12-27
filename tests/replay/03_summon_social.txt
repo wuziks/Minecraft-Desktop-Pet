@@ -1,0 +1,7 @@
+# Summon pet 2 (fixture has pets/2/config.ini with active=0), let them interact, despawn.
+ipc IPC_SUMMON 1 num:2
+wait 45
+state two_pets
+ipc IPC_DESPAWN 1 num:2
+wait 15
+state one_pet

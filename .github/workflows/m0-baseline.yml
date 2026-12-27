@@ -1,0 +1,65 @@
+name: m0-baseline
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (Release x64)
+        run: cmake -S . -B build -A x64
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Verify artifacts
+        shell: pwsh
+        run: |
+          foreach ($exe in @("pet.exe", "petctl.exe", "petchat.exe")) {
+            $p = Join-Path $PWD "build\Release\$exe"
+            if (-not (Test-Path $p)) { throw "missing build artifact: $p" }
+            Write-Host "built: $p ($((Get-Item $p).Length) bytes)"
+          }
+
+      - name: Smoke petctl / petchat launch
+        shell: pwsh
+        run: |
+          # petctl is a GUI app: it must stay alive.
+          $petctl = Join-Path $PWD "build\Release\petctl.exe"
+          $proc = Start-Process -FilePath $petctl -PassThru
+          Start-Sleep -Seconds 2
+          if ($proc.HasExited) { throw "petctl exited early with code $($proc.ExitCode)" }
+          Stop-Process -Id $proc.Id -Force
+          Write-Host "smoke ok: petctl"
+
+          # petchat is a console app: an empty stdin makes it exit cleanly with 0.
+          $petchat = Join-Path $PWD "build\Release\petchat.exe"
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP "m0_chat_appdata"
+          New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
+          "" | & $petchat | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "petchat exited with code $LASTEXITCODE" }
+          Write-Host "smoke ok: petchat"
+
+      # Hosted runners may not provide a usable D3D11/DirectComposition desktop session,
+      # so the GUI replay smoke is informational until the reference machine baseline is filled.
+      - name: Replay smoke (informational)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $env:PET_REPLAY_OUT = Join-Path $PWD "replay_ci.log"
+          powershell -ExecutionPolicy Bypass -File tools\run_replay.ps1 `
+            -Exe build\Release\pet.exe -Script tests\replay\01_idle.txt -Out $env:PET_REPLAY_OUT
+
+      - name: Upload replay output (informational)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: replay-ci-log
+          path: replay_ci.log
+          if-no-files-found: ignore

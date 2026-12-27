@@ -4,6 +4,7 @@
 #pragma once
 #include <vector>
 #include <random>
+#include <cstdint>
 
 struct MCPart {
     float x, y;        
@@ -23,6 +24,8 @@ struct MCPart {
 extern std::vector<MCPart> g_parts;
 
 float Pr01();                                    
+// M0 回放指纹：不推进当前序列，取出后续 4 个随机输出作为 RNG 状态快照
+void  PrProbe(uint32_t out[4]);
 void  PartVel(MCPart& p, float xa, float ya, float za, float bs);   
 float PartLife();                                
 float PartSize(float extra, float bs);

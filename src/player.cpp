@@ -8,6 +8,7 @@ extern Pet* g_cur;
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
+#include "debug_hooks.h"
 
 
 static void Plog(const char* fmt, ...) {
@@ -263,7 +264,7 @@ static BOOL CALLBACK SillEnumProc(HWND h, LPARAM lp) {
 }
 
 bool Player::TryEnterWindow() {
-    
+    if (dbg::ReplayActive()) return false;   // M0 回放：禁用真实桌面窗台探测
     float jumpH = 1.23f * BLOCK_PX * std::max(0.1f, pixelScale);
     SillCtx c{ groundY, jumpH, x, 0.3f * BLOCK_PX * std::max(0.1f, pixelScale),
                -1e9f, 0, 0, false, nullptr };
@@ -584,7 +585,7 @@ void Player::Update(float dt) {
             
             
             POINT mp;
-            GetCursorPos(&mp);
+            dbg::CursorPos(&mp);
             lookDX = mp.x - x;
             lookDY = mp.y - (y - (sneaking ? 1.27f : 1.62f) * BLOCK_PX * std::max(0.1f, pixelScale));
             float b = BLOCK_PX * std::max(0.1f, pixelScale);
@@ -1047,7 +1048,7 @@ void Player::Update(float dt) {
         
         
         
-        if (vy > 0 && (layer == 0 || layer == 3) && !noCatch) {
+        if (!dbg::ReplayActive() && vy > 0 && (layer == 0 || layer == 3) && !noCatch) {
             HWND fg = GetForegroundWindow();
             if (fg && IsWindow(fg) && !IsIconic(fg)) {
                 RECT fr{};

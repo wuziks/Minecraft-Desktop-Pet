@@ -137,6 +137,7 @@ public:
     
     void PushTag(float cx, float cy, float w, float h, float alpha = 1.0f);
     void EndFrame();
+    void SetDebugTag(const std::string& tag);   // M0: PET_DUMP_FRAMES 输出文件名/JSON tag
     static const int N_BLOCK_DEF = 134;   
                                           
                                           
@@ -316,6 +317,10 @@ private:
     struct Vert { float x, y, z; float u, v; float r, g, b, a; float w = 1.0f; };
     void EnsureVB(size_t vertCount);
     void CreateDepth(UINT w, UINT h);
+    // M0 基线夹具：仅当 PET_DUMP_FRAMES 启用时在 EndFrame 开头调用
+    void DebugDumpFrame();
+    std::string dbgTag = "unnamed";
+    unsigned long long dbgFrame = 0;
     
     Mat4 wvp{}; bool hasWvp = false;
     float clearCol[4] = { 0, 0, 0, 0 };

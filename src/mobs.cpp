@@ -15,6 +15,7 @@
 #include "arrows.h"
 #include "survival.h"
 #include "mobs.h"
+#include "debug_hooks.h"
 
 std::vector<Mob> g_mobs;
 static constexpr int kMobCap = 16;
@@ -316,7 +317,7 @@ void SpawnMobAt(int type, int col, int row, bool fg) {
     if (!g_rigBuilt) BuildRigModels();
     if (g_mobs.size() >= kMobCap) g_mobs.erase(g_mobs.begin());   
     float bs = BLOCK_PX * g_scale;
-    int sw = GetSystemMetrics(SM_CXSCREEN);
+    int sw = dbg::ScreenW();
     col = std::clamp(col, 0, std::max(0, (int)((float)sw / bs) - 1));
     row = std::clamp(row, 0, 64);
     
@@ -674,7 +675,7 @@ void AdvanceMobClock(Mob& mb, float dt) {
 
 
 void UpdateMobs(float dt, float bs) {
-    int sw = GetSystemMetrics(SM_CXSCREEN);
+    int sw = dbg::ScreenW();
     for (size_t mi = 0; mi < g_mobs.size(); ) {
         Mob& mb = g_mobs[mi];
         if (mb.deathT > 0.0f) {
@@ -841,7 +842,7 @@ void MobGrabMove(float cursorX, float cursorY) {
         if (mb.uid != s_mobGrabUid) continue;
         if (mb.deathT > 0.0f) { s_mobGrabUid = 0; return; }
         const float hw = kMobW[mb.type] * 0.5f * BLOCK_PX * g_scale;
-        const int scrW = GetSystemMetrics(SM_CXSCREEN);
+        const int scrW = dbg::ScreenW();
         mb.x = std::clamp(cursorX + s_mobGrabOffX, hw, (float)scrW - hw);
         mb.y = cursorY + s_mobGrabOffY;
         mb.vx = 0.0f; mb.vy = 0.0f;

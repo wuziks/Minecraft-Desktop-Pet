@@ -11,6 +11,7 @@
 #include "skills_common.h"
 #include "dropitems.h"
 #include "log.h"
+#include "debug_hooks.h"
 
 namespace {
 
@@ -72,7 +73,7 @@ private:
         float eyeY = g_p.y - 1.62f * bs;
         if (_wcsicmp(dir_.c_str(), L"CURSOR") == 0 || _wcsicmp(dir_.c_str(), L"MOUSE") == 0) {
             POINT c;
-            if (GetCursorPos(&c)) { g_p.AimAt((float)c.x, (float)c.y, z); return; }   
+            if (dbg::CursorPos(&c)) { g_p.AimAt((float)c.x, (float)c.y, z); return; }   
         }
         if (_wcsicmp(dir_.c_str(), L"FRONT") == 0 || _wcsicmp(dir_.c_str(), L"OUT") == 0)
             { g_p.AimAt(px, eyeY, z + 1.0f); return; }        

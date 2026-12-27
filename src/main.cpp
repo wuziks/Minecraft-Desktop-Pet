@@ -48,6 +48,7 @@
 #include "container_view.h"
 #include "session_codec.h"
 #include "falling_blocks.h"
+#include "debug_hooks.h"
 
 #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
 #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002   
@@ -598,6 +599,24 @@ static void QueryTaskbarInfo(const RECT& mon, bool& autohide, bool& bottomDocked
 }
 
 static DisplayEnv QueryDisplayEnv() {
+    if (dbg::ReplayActive()) {
+        // M0 回放：固定显示环境（1920x1080 @96DPI、底部任务栏），避免桌面/DPI 影响状态哈希
+        DisplayEnv e{};
+        e.mon = RECT{ 0, 0, 1920, 1080 };
+        e.work = RECT{ 0, 0, 1920, 1040 };
+        e.taskbarVisible = RECT{ 0, 1040, 1920, 1080 };
+        e.taskbarFull = e.taskbarVisible;
+        e.taskbarAutoHide = false;
+        e.taskbarBottomDocked = true;
+        e.dpi = 96;
+        e.scale = 4.0f;
+        e.screenW = 1920;
+        e.screenH = 1080;
+        e.groundY = 1040.0f;
+        e.groundX0 = 0.0f;
+        e.groundX1 = 1920.0f;
+        return e;
+    }
     DisplayEnv e{};
     MONITORINFO mi{ sizeof(mi) };
     HMONITOR hm = g_petHwnd ? MonitorFromWindow(g_petHwnd, MONITOR_DEFAULTTOPRIMARY)
@@ -711,6 +730,7 @@ static BOOL CALLBACK WinBoxEnumProc(HWND h, LPARAM lp) {
 
 static void BuildWinBoxes() {
     g_p.winBoxes.clear();
+    if (dbg::ReplayActive()) return;   // M0 回放：不依赖真实桌面窗口，保证可复现
     EnumWindows(WinBoxEnumProc, (LPARAM)&g_p.winBoxes);
     int n = (int)g_p.winBoxes.size();
     if (n > 0) {
@@ -2026,6 +2046,7 @@ static void CreatePetView(HINSTANCE hInst) {
                                  WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                                  vx, vy, vw, vh, nullptr, nullptr, hInst, nullptr);
     if (g_viewHwnd && g_vr.Init(g_viewHwnd, (UINT)vw, (UINT)vh)) {
+        g_vr.SetDebugTag("view");
         g_vr.LoadBlockTextures();   
         g_vr.LoadMobTextures();     
         g_vr.SetClearColor(0.05f, 0.06f, 0.09f, 1.0f);   
@@ -2773,7 +2794,7 @@ static void RenderPetView() {
     }
     if (g_curSlot >= 0 && !fpActive) {   
         POINT c{};
-        GetCursorPos(&c);
+        dbg::CursorPos(&c);
         float dsc = (float)GetDpiForWindow(g_viewHwnd ? g_viewHwnd : GetDesktopWindow()) / 96.0f;
         float s = 2.0f * dsc;
         float cx = c.x / bs, cyUp = (g_worldGround - c.y) / bs;
@@ -3239,7 +3260,7 @@ static void ApplyNameIpc(const wchar_t* s) {
     if (!s || !*s) return;
     g_name = s;
     ApplyTagSize();
-    StartSkinFetchFor(PetSlot(g_cur), g_name);   
+    if (!dbg::ReplayActive()) StartSkinFetchFor(PetSlot(g_cur), g_name);   
     SavePetConfig();
 }
 
@@ -4622,7 +4643,7 @@ static LRESULT CALLBACK PetWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 g_pendDown = false;
                 POINT mp;
-                GetCursorPos(&mp);
+                dbg::CursorPos(&mp);
                 Glog("[grab] enter layer=%d groundY=%.1f onGround=%d y=%.1f\n",
                      g_p.layer, g_p.groundY, (int)g_p.onGround, g_p.y);
                 g_grabDX = g_p.x - mp.x;
@@ -4763,6 +4784,7 @@ static bool AddPetRuntime(Pet& pt) {
     pt.hwnd = h;
     SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)&pt);
     pt.r = std::make_unique<Renderer>();
+    pt.r->SetDebugTag("pet" + std::to_string(PetSlot(&pt)));
     if (!pt.r->Init(h, 8, 8)) {
         pt.hwnd = nullptr;
         pt.alive = false;
@@ -4807,7 +4829,7 @@ static bool AddPetRuntime(Pet& pt) {
         g_vr.SetCapeSlot(slot, pt.skin);
         g_vr.SetCapeOFSlot(slot, pt.skin);
     }
-    StartSkinFetchFor(slot, pt.name);
+    if (!dbg::ReplayActive()) StartSkinFetchFor(slot, pt.name);
     return true;
 }
 
@@ -5576,7 +5598,7 @@ static bool PointOnOwnUi(POINT pt) {
 }
 
 static void MobGrabPushSample(POINT pt) {
-    GrabSample s{ (float)(GetTickCount64() / 1000.0), (float)pt.x, (float)pt.y };
+    GrabSample s{ (float)(dbg::SimMillis() / 1000.0), (float)pt.x, (float)pt.y };
     if (g_mobMn < 16) g_mobMs[g_mobMn++] = s;
     else {
         memmove(g_mobMs, g_mobMs + 1, sizeof(GrabSample) * 15);
@@ -6616,6 +6638,7 @@ static void GuardFail(const char* why) {
 
 
 static bool GuardDisplayInvariants(const DisplayEnv& expect, bool afterApply) {
+    if (dbg::ReplayActive()) return true;   // M0 回放：窗口几何不参与状态哈希
     if (!EnvLayoutEqual(g_disp, expect)) { GuardFail("applied env mismatch"); return false; }
     if (std::fabs(g_scale - ScaleFromDpi(expect.dpi)) > 1e-3f) { GuardFail("scale != dpi formula"); return false; }
     if (afterApply && (!g_world.empty() || !g_worldBg.empty())) { GuardFail("blocks remain after change"); return false; }
@@ -7472,7 +7495,7 @@ static void AiSurvivalMineTick20(Pet& pt) {
     mining::MiningState& ms = pt.mining;
     if (ms.delay > 0) ms.delay--;   
     if (ms.active && ms.ai) {
-        unsigned long long now = GetTickCount64();
+        unsigned long long now = dbg::SimMillis();
         if (now - ms.lastReqMs > 500) {
             
             Glog("[mine] ai stop (no request 500ms) cell=(%d,%d,%d)\n", ms.col, ms.row, ms.deep);
@@ -7733,6 +7756,276 @@ static void SyncHeldPoseFlags() {
     }
 }
 
+// ===================== M0 基线夹具：回放 IPC / 状态指纹 / 截图 =====================
+
+static int ReplayIpcCmdFromName(const std::string& name) {
+    static const struct { const char* n; int v; } k[] = {
+        { "IPC_STATUS", IPC_STATUS }, { "IPC_NAME", IPC_NAME }, { "IPC_CAPE", IPC_CAPE },
+        { "IPC_CAPEOF", IPC_CAPEOF }, { "IPC_TAGSCALE", IPC_TAGSCALE }, { "IPC_MCPATH", IPC_MCPATH },
+        { "IPC_START", IPC_START }, { "IPC_STOP", IPC_STOP }, { "IPC_MANUAL", IPC_MANUAL },
+        { "IPC_HITBOX", IPC_HITBOX }, { "IPC_GRAB", IPC_GRAB }, { "IPC_PINTOP", IPC_PINTOP },
+        { "IPC_RBTN", IPC_RBTN }, { "IPC_VIEW", IPC_VIEW }, { "IPC_VIEWTEX", IPC_VIEWTEX },
+        { "IPC_SAY", IPC_SAY }, { "IPC_OPEN", IPC_OPEN }, { "IPC_WALK", IPC_WALK },
+        { "IPC_WAVE", IPC_WAVE }, { "IPC_BRAINSTOP", IPC_BRAINSTOP }, { "IPC_LOOK", IPC_LOOK },
+        { "IPC_FOLLOW", IPC_FOLLOW }, { "IPC_JUMP", IPC_JUMP }, { "IPC_AIMODE", IPC_AIMODE },
+        { "IPC_CLICKICON", IPC_CLICKICON }, { "IPC_ICONQ", IPC_ICONQ }, { "IPC_AIV", IPC_AIV },
+        { "IPC_MODEL", IPC_MODEL }, { "IPC_KEY", IPC_KEY }, { "IPC_THINK", IPC_THINK },
+        { "IPC_BASE", IPC_BASE }, { "IPC_CLEARMEM", IPC_CLEARMEM }, { "IPC_DIG", IPC_DIG },
+        { "IPC_PLACE", IPC_PLACE }, { "IPC_JUMPOON", IPC_JUMPOON }, { "IPC_DANCE", IPC_DANCE },
+        { "IPC_SLEEP", IPC_SLEEP }, { "IPC_SIT", IPC_SIT }, { "IPC_SKILL", IPC_SKILL },
+        { "IPC_INTERRUPT", IPC_INTERRUPT }, { "IPC_BUSYQ", IPC_BUSYQ }, { "IPC_UIAQ", IPC_UIAQ },
+        { "IPC_UIAA", IPC_UIAA }, { "IPC_UIAR", IPC_UIAR }, { "IPC_PATROL", IPC_PATROL },
+        { "IPC_FPS", IPC_FPS }, { "IPC_QUIT", IPC_QUIT }, { "IPC_SUMMON", IPC_SUMMON },
+        { "IPC_DESPAWN", IPC_DESPAWN }, { "IPC_SIBQ", IPC_SIBQ }, { "IPC_HOTBARQ", IPC_HOTBARQ },
+        { "IPC_VIEWFP", IPC_VIEWFP }, { "IPC_VIEWPET", IPC_VIEWPET }, { "IPC_OVERLAY", IPC_OVERLAY },
+        { "IPC_SESSION", IPC_SESSION }, { "IPC_SAVE", IPC_SAVE }, { "IPC_LOAD", IPC_LOAD },
+        { "IPC_GAMEMODE", IPC_GAMEMODE }, { "IPC_GAMEMODE_ALL", IPC_GAMEMODE_ALL },
+    };
+    for (const auto& e : k) if (name == e.n) return e.v;
+    if (!name.empty() && name[0] >= '0' && name[0] <= '9') return atoi(name.c_str());
+    return -1;
+}
+
+static void ReplayDispatchIpc(const dbg::ReplayIpc& r) {
+    int cmd = ReplayIpcCmdFromName(r.cmd);
+    if (cmd <= 0) {
+        Glog("[replay] unknown ipc '%s'\n", r.cmd.c_str());
+        return;
+    }
+    std::vector<uint8_t> buf;
+    DWORD cb = 0;
+    if (r.argKind == 1) {
+        DWORD v = r.num;
+        buf.resize(sizeof(v));
+        memcpy(buf.data(), &v, sizeof(v));
+        cb = (DWORD)sizeof(v);
+    } else if (r.argKind == 2) {
+        cb = (DWORD)r.text.size() + 1;
+        buf.assign((const uint8_t*)r.text.data(), (const uint8_t*)r.text.data() + r.text.size());
+        buf.push_back(0);
+    } else if (r.argKind == 3) {
+        int n = MultiByteToWideChar(CP_UTF8, 0, r.text.c_str(), (int)r.text.size(), nullptr, 0);
+        std::wstring w((size_t)(n > 0 ? n : 0), L'\0');
+        if (n > 0) MultiByteToWideChar(CP_UTF8, 0, r.text.c_str(), (int)r.text.size(), w.data(), n);
+        cb = (DWORD)((w.size() + 1) * sizeof(wchar_t));
+        buf.assign(cb, 0);
+        if (!w.empty()) memcpy(buf.data(), w.data(), w.size() * sizeof(wchar_t));
+    }
+    COPYDATASTRUCT cds{};
+    cds.dwData = (DWORD)((cmd & 0xFFFF) | ((r.petId & 0xFFFF) << 16));
+    cds.cbData = cb;
+    cds.lpData = cb ? buf.data() : nullptr;
+    LRESULT lr = IpcWndProc(g_ipcHwnd, WM_COPYDATA, 0, (LPARAM)&cds);
+    Glog("[replay] ipc %s cmd=%d pet=%d kind=%d ret=%lld\n",
+         r.cmd.c_str(), cmd, r.petId, r.argKind, (long long)lr);
+}
+
+static std::string ReplayFingerprint() {
+    uint64_t h = dbg::Fnv1a64("", 0);
+    auto feed = [&](const void* p, size_t n) { if (n) h = dbg::Fnv1a64(p, n, h); };
+    auto feedI = [&](long long v) { feed(&v, sizeof(v)); };
+    auto feedF = [&](float v) { feed(&v, sizeof(v)); };
+    auto feedS = [&](const std::string& s) {
+        feedI((long long)s.size());
+        feed(s.data(), s.size());
+    };
+    auto feedStack = [&](const ItemStack& st) {
+        feedI(st.item); feedI(st.count); feedI(st.damage);
+    };
+    auto feedWorld = [&](const std::unordered_map<long long, int>& wm) {
+        std::vector<long long> ks;
+        ks.reserve(wm.size());
+        for (const auto& kv : wm) ks.push_back(kv.first);
+        std::sort(ks.begin(), ks.end());
+        feedI((long long)ks.size());
+        for (long long k : ks) {
+            feedI(k);
+            auto it = wm.find(k);
+            feedI(it != wm.end() ? (long long)it->second : -1);
+        }
+    };
+
+    feedI(dbg::ReplayCompleted());
+    feedF(g_scale);
+    feedF(g_worldOx);
+    feedF(g_worldGround);
+    feedI(g_petCount);
+    feedI(g_ctrlSlot);
+    feedI(g_manual ? 1 : 0);
+    feedF(g_bowCharge);
+    feedF(g_trCharge);
+    feedWorld(g_world);
+    feedWorld(g_worldBg);
+
+    for (int i = 0; i < PET_MAX; ++i) {
+        const Pet& pt = g_pets[i];
+        feedI(pt.alive ? 1 : 0);
+        if (!pt.alive) continue;
+        feedI(i);
+        feedI(pt.id);
+        const Player& p = pt.p;
+        feedF(p.x); feedF(p.y); feedF(p.z);
+        feedF(p.vx); feedF(p.vy); feedF(p.vz);
+        feedF(p.groundY); feedF(p.minX); feedF(p.maxX);
+        feedI(p.facing);
+        feedI(p.onGround ? 1 : 0);
+        feedI(p.manual ? 1 : 0);
+        feedI(p.sleeping ? 1 : 0);
+        feedI(p.layer);
+        feedI(p.grabbed ? 1 : 0);
+        feedI(p.topLayer ? 1 : 0);
+        feedI(p.occluded ? 1 : 0);
+        feedF(p.fallDistance);
+        feedF(p.pixelScale);
+        feedI(p.blockAbove ? 1 : 0);
+        feedI(p.blockCol);
+        feedI((long long)pt.gameMode);
+        feedI(pt.hotbarSel);
+        feedI(pt.invOpen ? 1 : 0);
+        feedI(pt.uiKind);
+        feedI(pt.brain.busy() ? 1 : 0);
+        feedI((long long)pt.brain.queued());
+        feedS(pt.brain.curName() ? std::string(pt.brain.curName()) : std::string());
+        feedF(pt.surv.health); feedI(pt.surv.food); feedF(pt.surv.saturation);
+        feedF(pt.surv.exhaustion);
+        feedF(pt.surv.lastHurt); feedF(pt.surv.hurtFlash);
+        feedI(pt.surv.eating ? 1 : 0); feedI(pt.surv.eatRemaining);
+        feedI(pt.surv.eatSlot); feedI(pt.surv.eatItem);
+        feedI(pt.surv.invulnTicks);
+        feedI(pt.surv.dead ? 1 : 0); feedI(pt.surv.deathTicks);
+        feedF(pt.surv.deathAnimT);
+        feedI(pt.mining.active ? 1 : 0); feedI(pt.mining.ai ? 1 : 0);
+        feedI(pt.mining.col); feedI(pt.mining.row); feedI(pt.mining.deep);
+        feedI(pt.mining.blockId); feedI(pt.mining.toolSlot); feedI(pt.mining.toolItem);
+        feedI(pt.mining.toolDamage); feedF(pt.mining.progress);
+        feedI(pt.mining.ticks); feedI(pt.mining.delay); feedI(pt.mining.lastQuartile);
+        for (int k = 0; k < 36; ++k) feedStack(pt.inv.slots[k]);
+        for (int k = 0; k < 4; ++k) feedStack(pt.inv.craft[k]);
+        feedStack(pt.inv.result);
+        for (int k = 0; k < 9; ++k) feedStack(pt.inv.craft3[k]);
+        feedStack(pt.inv.result3);
+        feedStack(pt.inv.carried);
+        for (int k = 0; k <= PET_MAX; ++k) feedI(pt.relScore[k]);
+    }
+
+    feedI((long long)g_mobs.size());
+    for (const Mob& mb : g_mobs) {
+        feedI(mb.type);
+        feedF(mb.x); feedF(mb.y); feedF(mb.vx); feedF(mb.vy);
+        feedI(mb.dir); feedI(mb.onGround ? 1 : 0);
+        feedI(mb.fgLayer ? 1 : 0);
+        feedF(mb.health); feedF(mb.deathT); feedF(mb.hurtT);
+        feedF(mb.invulnT); feedF(mb.attackCd); feedF(mb.swell);
+        feedI(mb.aggressive ? 1 : 0); feedI(mb.hasTarget ? 1 : 0);
+        feedI((long long)mb.uid);
+        feedF(mb.wanderT); feedF(mb.groundY);
+    }
+
+    feedI((long long)g_arrows.size());
+    for (const Arrow& a : g_arrows) {
+        feedF(a.x); feedF(a.y); feedF(a.vx); feedF(a.vy); feedF(a.ang);
+        feedF(a.stuck); feedI(a.bg ? 1 : 0); feedI(a.crit ? 1 : 0);
+        feedI(a.trident ? 1 : 0); feedI(a.dealtDamage ? 1 : 0);
+        feedI(a.ownerPet); feedF(a.inGroundT); feedF(a.lifeT);
+        feedI(a.stuckOnBlock ? 1 : 0); feedI(a.stuckCol); feedI(a.stuckRow);
+        feedF(a.depth); feedF(a.dvel); feedF(a.dEnd); feedF(a.axisS); feedF(a.shakeT);
+        feedI((long long)a.trail.size());
+    }
+
+    {
+        std::vector<std::string> lines;
+        ItemEntsSaveLines(lines);
+        feedI((long long)lines.size());
+        for (const auto& s : lines) feedS(s);
+    }
+
+    {
+        std::vector<std::string> lines;
+        falling::SaveLines(lines);
+        std::sort(lines.begin(), lines.end());   // 消除内部 unordered_map 遍历顺序影响
+        feedI((long long)lines.size());
+        for (const auto& s : lines) feedS(s);
+    }
+
+    {
+        feedI((long long)g_petEvents.size());
+        feedI((long long)g_petEventSeq);
+        for (const auto& e : g_petEvents) {
+            feedI(e.kind); feedI(e.actor); feedI(e.target); feedI(e.aux);
+            feedF(e.x); feedF(e.y); feedF(e.age); feedI((long long)e.seq);
+        }
+    }
+
+    {
+        const auto& all = furnace::All();
+        std::vector<uint64_t> ks;
+        ks.reserve(all.size());
+        for (const auto& kv : all) ks.push_back(kv.first);
+        std::sort(ks.begin(), ks.end());
+        feedI((long long)ks.size());
+        for (uint64_t k : ks) {
+            feedI((long long)k);
+            auto it = all.find(k);
+            if (it == all.end()) continue;
+            const furnace::State& st = it->second;
+            for (int k2 = 0; k2 < 3; ++k2) feedStack(st.items[k2]);
+            feedI(st.fuelLeft); feedI(st.fuelSpan);
+            feedI(st.cookDone); feedI(st.cookSpan);
+        }
+    }
+
+    // 粒子/掉落随机源（particles.cpp::g_prng）状态：不推进序列，取后续 4 个输出作为指纹
+    {
+        uint32_t probe[4] = {};
+        PrProbe(probe);
+        for (int k = 0; k < 4; ++k) feedI((long long)probe[k]);
+    }
+
+    char out[32];
+    snprintf(out, sizeof out, "%016llx", (unsigned long long)h);
+    return std::string(out);
+}
+
+static void ReplayDumpState(const std::string& label) {
+    std::string h = ReplayFingerprint();
+    char buf[256];
+    snprintf(buf, sizeof buf, "[replay] step=%d label=%s hash=%s", dbg::ReplayCompleted(), label.c_str(), h.c_str());
+    dbg::AppendReplayLine(buf);
+    Glog("%s\n", buf);
+}
+
+static void DebugCaptureTick() {
+    if (!dbg::CaptureDue()) return;
+    const std::wstring& dir = dbg::CaptureDir();
+    auto capOne = [&](const std::wstring& name, HWND h) {
+        if (!h || !IsWindowVisible(h)) return;
+        RECT wr{};
+        if (!GetWindowRect(h, &wr)) return;
+        int w = wr.right - wr.left, hgt = wr.bottom - wr.top;
+        if (w < 8 || hgt < 8) return;
+        std::vector<uint8_t> bgra;
+        bool ok = CaptureScreenRect(wr.left, wr.top, w, hgt, bgra) &&
+                  dbg::SavePngBGRA(dir + L"\\" + name + L".png", bgra.data(), w, hgt);
+        char nb[64]{};
+        WideCharToMultiByte(CP_UTF8, 0, name.c_str(), -1, nb, sizeof nb - 1, nullptr, nullptr);
+        Glog("[cap] %s rect=(%ld,%ld,%d,%d) %s\n", nb, (long)wr.left, (long)wr.top, w, hgt, ok ? "ok" : "fail");
+    };
+    for (int i = 0; i < PET_MAX; ++i) {
+        if (!g_pets[i].alive || !g_pets[i].hwnd) continue;
+        wchar_t nm[32];
+        swprintf_s(nm, L"pet%d", g_pets[i].id);
+        capOne(nm, g_pets[i].hwnd);
+    }
+    capOne(L"world", g_worldHwnd);
+    capOne(L"view", g_viewHwnd);
+    FILE* f = nullptr;
+    std::wstring meta = dir + L"\\capture_meta.txt";
+    if (_wfopen_s(&f, meta.c_str(), L"w") == 0 && f) {
+        fprintf(f, "scale=%.3f fps=%.2f pets=%d\n", g_scale, g_dbgFps, g_petCount);
+        fclose(f);
+    }
+}
+
 int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     g_dbgRunStart = GetTickCount64();   
     
@@ -7750,6 +8043,14 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
     INITCOMMONCONTROLSEX icc{ sizeof(icc), ICC_BAR_CLASSES };
     InitCommonControlsEx(&icc);
+
+    // M0：PET_REPLAY / PET_DUMP_FRAMES / PET_CAPTURE_DIR 仅在显式设置时启用
+    dbg::ReplayInit();
+    if (dbg::ReplayActive() && dbg::ReplayFailed()) {
+        Glog("[replay] init failed\n");
+        CoUninitialize();
+        return 2;
+    }
 
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
@@ -7779,6 +8080,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     g_pets[0].id = 1;
     g_pets[0].alive = true;
     g_pets[0].r = std::make_unique<Renderer>();
+    g_pets[0].r->SetDebugTag("pet0");
     RecountPets();
     LoadSettings();
     LoadPetConfig();
@@ -7795,6 +8097,12 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
 
     
     g_running = TryLoadMc(g_mcPath);
+    if (dbg::ReplayActive() && (!g_running || !g_mcReady)) {
+        Glog("[replay] MC not ready: running=%d mcReady=%d path=%ls\n", (int)g_running, (int)g_mcReady, g_mcPath.c_str());
+        dbg::AppendReplayLine("[replay] failed: MC not ready");
+        CoUninitialize();
+        return 2;
+    }
 
     WNDCLASSEXW wc{ sizeof(wc) };
     wc.lpfnWndProc = WndProc;
@@ -7814,8 +8122,10 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     UINT dpi = GetDpiForWindow(hwnd);
     if (!dpi) dpi = 96;
     g_scale = ScaleFromDpi(dpi);
+    if (dbg::ReplayActive()) g_scale = 4.0f;   // M0 回放：与 QueryDisplayEnv 固定值一致，避免真实 DPI 影响画布/碰撞
     g_p.pixelScale = g_scale;
-    g_mouseHook = SetWindowsHookExW(WH_MOUSE_LL, LLMouseProc, GetModuleHandleW(nullptr), 0);
+    g_mouseHook = dbg::ReplayActive() ? nullptr
+                                      : SetWindowsHookExW(WH_MOUSE_LL, LLMouseProc, GetModuleHandleW(nullptr), 0);
     Plog("[hook] install=%p err=%lu\n", (void*)g_mouseHook, GetLastError());
 
     
@@ -7868,6 +8178,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         GetMonitorInfoW(MonitorFromPoint({ 0, 0 }, MONITOR_DEFAULTTOPRIMARY), &mi);
         int sw = mi.rcMonitor.right - mi.rcMonitor.left;
         int sh = mi.rcMonitor.bottom - mi.rcMonitor.top;
+        if (dbg::ReplayActive()) { sw = 1920; sh = 1080; }   // M0 回放：与固定显示环境一致
         float gy0, gx0, gx1;
         QueryGround(gy0, gx0, gx1);   
         
@@ -7888,6 +8199,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             SetLayeredWindowAttributes(g_worldHwnd, 0, 255, LWA_ALPHA);
         }
         if (g_worldHwnd && g_wr.Init(g_worldHwnd, (UINT)sw, (UINT)(sh - stripTop))) {
+            g_wr.SetDebugTag("world");
             g_worldReady = true;
             g_cw3d = sw; g_ch3d = sh - stripTop;
             g_wr.LoadBlockTextures();   
@@ -7911,6 +8223,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         GetMonitorInfoW(MonitorFromPoint({ 0, 0 }, MONITOR_DEFAULTTOPRIMARY), &mi);
         int sw = mi.rcMonitor.right - mi.rcMonitor.left;
         int sh = mi.rcMonitor.bottom - mi.rcMonitor.top;
+        if (dbg::ReplayActive()) { sw = 1920; sh = 1080; }   // M0 回放：与固定显示环境一致
         int stripTop = (int)g_worldStripTop;   
         g_foreHwnd = CreateWindowExW(
             WS_EX_NOREDIRECTIONBITMAP | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW |
@@ -7919,6 +8232,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             0, stripTop, sw, sh - stripTop, nullptr, nullptr, hInst, nullptr);
         if (g_foreHwnd) SetLayeredWindowAttributes(g_foreHwnd, 0, 255, LWA_ALPHA);
         if (g_foreHwnd && g_fr.Init(g_foreHwnd, (UINT)sw, (UINT)(sh - stripTop))) {
+            g_fr.SetDebugTag("fore");
             g_foreReady = true;
             g_fr.LoadBlockTextures();
             g_fr.LoadMobTextures();   
@@ -7941,7 +8255,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     SetSkinMcRoot(g_mcPath);
     if (LoadSkinFromPngFile((dir + L"skin.png").c_str(), local)) g_skin = std::move(local);
     else g_skin = MakeDefaultSkin();
-    if (!g_name.empty()) StartSkinFetchFor(0, g_name);
+    if (!dbg::ReplayActive() && !g_name.empty()) StartSkinFetchFor(0, g_name);
 
     g_r.SetSkin(g_skin);
     g_r.SetCape(g_skin);
@@ -8001,7 +8315,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     
     falling::SetBreakCallback([](int c, int r, bool bg) -> bool { return BreakBlockAt(c, r, bg); });
     
-    if (g_saveSessionOn && g_mcReady) LoadSessionSnapshot();
+    if (g_saveSessionOn && g_mcReady && !dbg::ReplayActive()) LoadSessionSnapshot();
     furnace::EnsureAll();   
 
     
@@ -8017,9 +8331,34 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     HANDLE fpsTimer = CreateWaitableTimerExW(nullptr, nullptr,
         CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     auto frameStart = clk::now();   
+    auto replayAfterStep = [&]() {
+        if (!dbg::ReplayActive()) return;
+        dbg::ReplayEndStep();
+        std::vector<std::string> labs;
+        dbg::ReplayPopStateLabels(labs);
+        for (const auto& l : labs) ReplayDumpState(l);
+        if (dbg::ReplayDone()) running = false;
+    };
+    if (dbg::ReplayActive()) {
+        ReplayDumpState("init");
+        std::vector<std::string> labs;
+        dbg::ReplayPopStateLabels(labs);
+        for (const auto& l : labs) ReplayDumpState(l);
+        if (dbg::ReplayDone()) running = false;
+    }
     while (running) {
-        
-        if (g_fpsMode == 2) {              
+        const bool replay = dbg::ReplayActive();
+        if (replay) {
+            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+                if (msg.message == WM_QUIT) { Glog("[life] WM_QUIT received (replay)\n"); running = false; }
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            if (!running) break;
+            dbg::ReplayBeginStep();
+            dbg::ReplayIpc ri;
+            while (dbg::ReplayNextIpc(ri)) ReplayDispatchIpc(ri);
+        } else if (g_fpsMode == 2) {              
             
             
             MsgWaitForMultipleObjectsEx(0, nullptr, 0, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
@@ -8073,7 +8412,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
 
         auto now = clk::now();
         float dtReal = std::chrono::duration<float>(now - prev).count();   
-        float dt = dtReal;
+        float dt = replay ? STEP : dtReal;
         prev = now;
         if (dt > 0.1f) dt = 0.1f;
         
@@ -8085,6 +8424,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         if (g_dbgHistN < 300) ++g_dbgHistN;
         if (g_dbgAcc >= 1.0) {
             g_dbgFps = (float)(g_dbgFrames / g_dbgAcc);
+            dbg::SetMeasuredFps(g_dbgFps);
             g_dbgFrameMs = (float)(1000.0 * g_dbgAcc / g_dbgFrames);
             g_dbgAcc = 0;
             g_dbgFrames = 0;
@@ -8130,10 +8470,20 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
                     }
                 }
             }
-            if (g_guardFailed) { UpdateIpcStatus(); continue; }
+            if (g_guardFailed) {
+                UpdateIpcStatus();
+                if (dbg::ReplayActive()) {
+                    Glog("[replay] guard failed, abort\n");
+                    dbg::ReplayMarkFailed();
+                    running = false;
+                    break;
+                }
+                continue;
+            }
         }
         if (!g_running) {   
             UpdateIpcStatus();   
+            if (dbg::ReplayActive()) replayAfterStep();
             continue;            
         }
 
@@ -8145,11 +8495,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         
         {
             static bool s_lPrevInv = false;
-            bool lDownInv = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+            bool lDownInv = (dbg::AsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
             Pet* up = UserCtrlPet();
             if (up && up->invOpen && (up->uiKind != 0 || up->gameMode == GameMode::Survival)) {
                 POINT cp{};
-                GetCursorPos(&cp);
+                dbg::CursorPos(&cp);
                 POINT cl = cp;
                 ScreenToClient(up->hwnd, &cl);
                 up->mouseCX = (float)cl.x;
@@ -8179,7 +8529,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             g_brain.tick(dt);   
             if (!aiBusy && g_pet0AiManual) { g_p.manual = false; g_pet0AiManual = false;
                                              g_p.manualIn = ManualInput{}; }   
-            AutoBrainTick(dt);   
+            if (!dbg::ReplayActive()) AutoBrainTick(dt);   
             }
         } else if (g_ctrlSlot == 0) {
             
@@ -8215,7 +8565,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             if (!aiBusy && bp.aiManual) { g_p.manual = false; bp.aiManual = false;
                                           g_p.manualIn = ManualInput{}; }
             if (g_brain.busy()) g_brain.applyInput(g_p.manualIn);
-            AutoBrainTick(dt);          
+            if (!dbg::ReplayActive()) AutoBrainTick(dt);          
         }
         
         {
@@ -8226,14 +8576,14 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         if (g_manual) {             
             
             
-            g_p.manualIn.turnMode = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
-            g_p.manualIn.left = (GetAsyncKeyState('A') & 0x8000) != 0;
-            g_p.manualIn.right = (GetAsyncKeyState('D') & 0x8000) != 0;
-            g_p.manualIn.jump = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
-            g_p.manualIn.sneak = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
-            g_p.manualIn.sit = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-            g_p.manualIn.moveIn = (GetAsyncKeyState('W') & 0x8000) != 0;
-            g_p.manualIn.moveOut = (GetAsyncKeyState('S') & 0x8000) != 0;
+            g_p.manualIn.turnMode = (dbg::AsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+            g_p.manualIn.left = (dbg::AsyncKeyState('A') & 0x8000) != 0;
+            g_p.manualIn.right = (dbg::AsyncKeyState('D') & 0x8000) != 0;
+            g_p.manualIn.jump = (dbg::AsyncKeyState(VK_SPACE) & 0x8000) != 0;
+            g_p.manualIn.sneak = (dbg::AsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+            g_p.manualIn.sit = (dbg::AsyncKeyState(VK_MENU) & 0x8000) != 0;
+            g_p.manualIn.moveIn = (dbg::AsyncKeyState('W') & 0x8000) != 0;
+            g_p.manualIn.moveOut = (dbg::AsyncKeyState('S') & 0x8000) != 0;
             if (g_cur->surv.dead) g_p.manualIn = ManualInput{};   
             
             
@@ -8242,14 +8592,14 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             
             
             for (int k = 0; k < 9; ++k)
-                if (GetAsyncKeyState('1' + k) & 0x8000) g_hotbarSel = k;
+                if (dbg::AsyncKeyState('1' + k) & 0x8000) g_hotbarSel = k;
             
             
             
             
-            bool qNow = (GetAsyncKeyState('Q') & 0x8000) != 0;
+            bool qNow = (dbg::AsyncKeyState('Q') & 0x8000) != 0;
             if (qNow && !qPrev && !g_invOpen) {
-                bool all = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+                bool all = (dbg::AsyncKeyState(VK_CONTROL) & 0x8000) != 0;
                 if (DropItemFromPetHand(PetSlot(g_cur), all)) g_p.Swing();
             }
             qPrev = qNow;
@@ -8265,18 +8615,18 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         
         {
             POINT ep;
-            GetCursorPos(&ep);
+            dbg::CursorPos(&ep);
             float bE = BLOCK_PX * std::max(0.1f, g_p.pixelScale);
             float hE = (g_p.manualIn.sneak ? 1.5f : 1.8f) * bE;
             bool onHitbox = ep.x > g_p.x - 0.3f * bE && ep.x < g_p.x + 0.3f * bE &&
                             ep.y > g_p.y - hE     && ep.y < g_p.y;
-            bool eNow = (GetAsyncKeyState('E') & 0x8000) != 0;
+            bool eNow = (dbg::AsyncKeyState('E') & 0x8000) != 0;
             if (eNow && !ePrev && onHitbox) {
                 if (g_invOpen) PetCloseInventory(*g_cur);   
                 else { survival::StopEating(*g_cur); menu::OpenInventory(*g_cur); }   
             }
             ePrev = eNow;
-            if (g_invOpen && (GetAsyncKeyState(VK_ESCAPE) & 0x8000)) {
+            if (g_invOpen && (dbg::AsyncKeyState(VK_ESCAPE) & 0x8000)) {
                 PetCloseInventory(*g_cur);
             }
         }
@@ -8287,7 +8637,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         
         
         
-        bool rbtn = g_rbtnHook || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0;   
+        bool rbtn = g_rbtnHook || (dbg::AsyncKeyState(VK_RBUTTON) & 0x8000) != 0;   
         
         
         
@@ -8306,7 +8656,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             
             auto aimBowAtCursor = [&]() {
                 POINT bp;
-                GetCursorPos(&bp);
+                dbg::CursorPos(&bp);
                 float bsAim = BLOCK_PX * g_scale;
                 float cx, cy, cdz;
                 if (MobAimTargetAtCursor((float)bp.x, (float)bp.y, bsAim, cx, cy, cdz)) {
@@ -8317,8 +8667,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
                 
                 
                 float adz = 0.0f;
-                if ((GetAsyncKeyState('W') & 0x8000) != 0) adz = -1.0f;
-                else if ((GetAsyncKeyState('S') & 0x8000) != 0) adz = 0.5f;
+                if ((dbg::AsyncKeyState('W') & 0x8000) != 0) adz = -1.0f;
+                else if ((dbg::AsyncKeyState('S') & 0x8000) != 0) adz = 0.5f;
                 g_p.AimAt((float)bp.x, (float)bp.y, adz);
             };
             if (g_bowCharge >= 0.0f) {
@@ -8351,11 +8701,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
                 } else {
                     g_trCharge += dt;
                     POINT bp;
-                    GetCursorPos(&bp);
+                    dbg::CursorPos(&bp);
                     
                     float adz = 0.0f;
-                    if ((GetAsyncKeyState('W') & 0x8000) != 0) adz = -1.0f;
-                    else if ((GetAsyncKeyState('S') & 0x8000) != 0) adz = 0.5f;
+                    if ((dbg::AsyncKeyState('W') & 0x8000) != 0) adz = -1.0f;
+                    else if ((dbg::AsyncKeyState('S') & 0x8000) != 0) adz = 0.5f;
                     g_p.AimAt((float)bp.x, (float)bp.y, adz);
                 }
             } else if (rbtnOurs && !rbtnPrev && IsTrident(g_hotbarInv[g_hotbarSel]) &&
@@ -8381,7 +8731,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
                 
                 if (!rbtnOurs) g_pp.active = false;   
                 else {
-                    POINT cp2; GetCursorPos(&cp2);   
+                    POINT cp2; dbg::CursorPos(&cp2);   
                                                      
                     float ctz2 = CursorTargetDepth(cp2.x, cp2.y);
                     g_p.AimAt((float)cp2.x, (float)cp2.y,
@@ -8576,7 +8926,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
                        !survival::IsFoodItem(g_hotbarInv[g_hotbarSel])) {   
                 useAcc = 0.0f;
                 POINT rp;
-                GetCursorPos(&rp);
+                dbg::CursorPos(&rp);
                 if (g_p.layer == 0 || g_p.layer == 3) {
                     float bs2 = BLOCK_PX * g_scale;
                     float eyeH = (g_p.manualIn.sneak ? 1.27f : 1.62f) * bs2;
@@ -8601,7 +8951,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
                 if (useAcc >= 0.2f) {
                     useAcc = 0.0f;
                     POINT rp;
-                    GetCursorPos(&rp);
+                    dbg::CursorPos(&rp);
                     if (g_p.layer == 0 || g_p.layer == 3) {
                         float bs2 = BLOCK_PX * g_scale;
                         float eyeH = (g_p.manualIn.sneak ? 1.27f : 1.62f) * bs2;
@@ -8634,13 +8984,13 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         
         
         {
-            bool lbtn = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0 && !g_cur->surv.dead;
+            bool lbtn = (dbg::AsyncKeyState(VK_LBUTTON) & 0x8000) != 0 && !g_cur->surv.dead;
             float bsM = BLOCK_PX * g_scale;
             float reachM = (float)mining::BlockInteractionRange(*g_cur);   
             auto mineTarget = [&](int& col, int& row, int& kind, bool& isBg, float& hx, float& hy,
                                   float& dz) {
                 POINT mp2;
-                GetCursorPos(&mp2);
+                dbg::CursorPos(&mp2);
                 col = row = kind = 0; isBg = false; dz = 0.0f;
                 if (!g_manual || g_grabbing || g_pendDown) return false;   
                 float eyeM = (g_p.manualIn.sneak ? 1.27f : 1.62f) * bsM;
@@ -8665,7 +9015,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
                 
                 
                 bool mobHit = false;
-                POINT mpAtk; GetCursorPos(&mpAtk);
+                POINT mpAtk; dbg::CursorPos(&mpAtk);
                 float aimX, aimY, aimDzM;
                 if (MobAimTargetAtCursor((float)mpAtk.x, (float)mpAtk.y, bsM,
                                          aimX, aimY, aimDzM)) {
@@ -8753,8 +9103,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         
         
         {
-            bool a = (GetAsyncKeyState('A') & 0x8000) != 0;
-            bool d = (GetAsyncKeyState('D') & 0x8000) != 0;
+            bool a = (dbg::AsyncKeyState('A') & 0x8000) != 0;
+            bool d = (dbg::AsyncKeyState('D') & 0x8000) != 0;
             if (((a && !aPrev) || (d && !dPrev)) && !g_mining && !g_pp.active)
                 g_p.ClearAim();
             aPrev = a; dPrev = d;
@@ -8803,13 +9153,13 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             g_cur = &grabPet;
             if (g_grabbing) {
                 POINT mp;
-                GetCursorPos(&mp);
+                dbg::CursorPos(&mp);
                 g_p.x = mp.x + g_grabDX;
                 
                 if (g_workRC.right > g_workRC.left)
                     g_p.x = std::clamp(g_p.x, (float)g_workRC.left + 14.0f, (float)g_workRC.right - 14.0f);
                 g_p.y = mp.y + g_grabDY;
-                float t = GetTickCount64() / 1000.0f;
+                float t = dbg::SimMillis() / 1000.0f;
                 GrabSample s{ t, (float)mp.x, (float)mp.y };
                 if (g_mhN < 16) g_mh[g_mhN++] = s;
                 else {
@@ -8821,7 +9171,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         
         if (MobGrabActive()) {
             POINT mpMob;
-            GetCursorPos(&mpMob);
+            dbg::CursorPos(&mpMob);
             MobGrabMove((float)mpMob.x, (float)mpMob.y);
         }
         g_cur = &g_pets[0];
@@ -9485,8 +9835,10 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             
             
             {
-                int tW = GetSystemMetrics(SM_CXSCREEN), tH = GetSystemMetrics(SM_CYSCREEN);
-                RECT tWrk; SystemParametersInfoW(SPI_GETWORKAREA, 0, &tWrk, 0);
+                int tW = dbg::ScreenW(), tH = dbg::ScreenH();
+                RECT tWrk{};
+                if (dbg::ReplayActive()) tWrk = g_disp.work;
+                else SystemParametersInfoW(SPI_GETWORKAREA, 0, &tWrk, 0);
                 float tbY0 = (g_worldGround - (float)tH) / bs;   
                 float tbY1 = (g_worldGround - tWrk.bottom) / bs; 
                 g_wr.PushWDepthQuad(0.0f, tbY0, 0.0f, (float)tW / bs, tbY1);
@@ -9617,7 +9969,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             
             
             POINT mp;
-            GetCursorPos(&mp);
+            dbg::CursorPos(&mp);
             static float dbgT = 0;
             dbgT += dt;
             if (dbgT > 0.5f) {
@@ -9726,7 +10078,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
                 if (hp.invOpen) PetCloseInventory(hp);   
             } else {
                 POINT cmp;
-                GetCursorPos(&cmp);
+                dbg::CursorPos(&cmp);
                 float bs3 = BLOCK_PX * g_scale;
                 float ddx = (float)cmp.x - g_p.x, ddy = (float)cmp.y - (g_p.y - 0.9f * bs3);
                 float dist = std::sqrt(ddx * ddx + ddy * ddy);
@@ -9793,7 +10145,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
                                                                               
                 float dl = cxF - 0.006f * bsz, dr = cxF + 0.006f * bsz;   
                 g_r.PushQuad(ex - 3, ey - 3, ex + 3, ey + 3, 0.5f, 1.0f, 0.5f, 0.0f, 1.0f);   
-                POINT mc; GetCursorPos(&mc); ScreenToClient(hwnd, &mc);
+                POINT mc; dbg::CursorPos(&mc); ScreenToClient(hwnd, &mc);
                 float mx = (float)mc.x, my = (float)mc.y;
                 bool inDead = mx > dl && mx < dr;
                 float cc = 1.0f, cg = inDead ? 0.85f : 1.0f, cb = inDead ? 0.1f : 1.0f;
@@ -9811,19 +10163,26 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         }   
         g_cur = &g_pets[0];
         RenderPetView();   
+        DebugCaptureTick();
         
         g_dbgBusySum += std::chrono::duration<double>(clk::now() - frameStart).count() * 1000.0;
         ++g_dbgBusyN;
+        replayAfterStep();
     }
 
     Glog("[life] main loop exited g_running=%d\n", (int)g_running);   
     
-    if (g_saveSessionOn && g_mcReady) SaveSessionSnapshot();
+    if (g_saveSessionOn && g_mcReady && !dbg::ReplayActive()) SaveSessionSnapshot();
     
     
     if (g_ipcHwnd) { DestroyWindow(g_ipcHwnd); g_ipcHwnd = nullptr; }
     DestroyWindow(hwnd);
     Sound::Shutdown();
     CoUninitialize();
+    if (dbg::ReplayActive()) {
+        int rc = dbg::ReplayFailed() ? 2 : 0;
+        Glog("[replay] exit rc=%d steps=%d failed=%d\n", rc, dbg::ReplayCompleted(), (int)dbg::ReplayFailed());
+        return rc;
+    }
     return 0;
 }

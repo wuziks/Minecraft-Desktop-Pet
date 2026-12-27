@@ -1,0 +1,8 @@
+# Enable manual control for pet 1, hold D for 40 steps, release, settle.
+ipc IPC_MANUAL 1 num:1
+wait 10
+keydown d
+wait 40
+keyup d
+wait 10
+state after_walk

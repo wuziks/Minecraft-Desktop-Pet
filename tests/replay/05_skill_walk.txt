@@ -1,0 +1,4 @@
+# Ask pet 1 to walk to x=1200 (fixed 1920x1080 replay display), wait 1 s.
+ipc IPC_SKILL 1 str:walk 1200
+wait 120
+state walked

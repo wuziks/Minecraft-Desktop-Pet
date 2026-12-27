@@ -16,6 +16,12 @@ static std::mt19937 g_prng{ 20261021 };
 
 float Pr01() { return std::uniform_real_distribution<float>(0.0f, 1.0f)(g_prng); }
 
+void PrProbe(uint32_t out[4]) {
+    if (!out) return;
+    std::mt19937 cp = g_prng;
+    for (int i = 0; i < 4; ++i) out[i] = cp();
+}
+
 
 
 void PartVel(MCPart& p, float xa, float ya, float za, float bs) {
