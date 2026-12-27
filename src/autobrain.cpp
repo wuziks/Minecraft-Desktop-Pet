@@ -81,18 +81,12 @@ static std::string TrimStr(std::string s) {
 static bool PetHasKey(int petId) {
     std::string path = petcfg::ConfigPathA(petId);
     char buf[256]{};
-    GetPrivateProfileStringA("chat", "apikey", "", buf, 256, path.c_str());
-    if (!TrimStr(buf).empty()) return true;
-    char env[256]{};
-    if (GetEnvironmentVariableA("DEEPSEEK_API_KEY", env, 256) && !TrimStr(env).empty()) return true;
-    if (GetEnvironmentVariableA("OPENAI_API_KEY", env, 256) && !TrimStr(env).empty()) return true;
-    GetPrivateProfileStringA("chat", "base", "https://api.deepseek.com", buf, 256, path.c_str());
-    std::string b = TrimStr(buf);
-    for (char& c : b) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
-    while (!b.empty() && b.back() == '/') b.pop_back();
-    if (b.empty()) return false;
-    // Local/custom OpenAI-compatible endpoints (e.g. Ollama) may not need an API key.
-    return b.find("deepseek.com") == std::string::npos;
+    GetPrivateProfileStringA("chat", "base", "", buf, 256, path.c_str());
+    std::string base = TrimStr(buf);
+    GetPrivateProfileStringA("chat", "model", "", buf, 256, path.c_str());
+    std::string model = TrimStr(buf);
+    // Base URL + Model are required; API key is optional. No implicit cloud default.
+    return !base.empty() && !model.empty();
 }
 
 
@@ -383,7 +377,7 @@ static DWORD WINAPI ThinkProc(LPVOID lp) {
     llm::Lock();
     llm::UsePet(petId);            
     if (!llm::HaveKey()) {
-        Glog("[auto] pet%d think skipped (no key)\n", petId);
+        Glog("[auto] pet%d think skipped (base/model not configured)\n", petId);
     } else if (c->social) {
         
         
@@ -521,7 +515,7 @@ static DWORD WINAPI ThinkProc(LPVOID lp) {
                 lines.push_back(ln);
             }
         } else if (reply.empty()) {
-            Glog("[auto] pet%d think failed (no key / network)\n", petId);
+            Glog("[auto] pet%d think failed (config / network)\n", petId);
         }
     }
     llm::Unlock();

@@ -485,7 +485,8 @@ static void HistTrim() {
 
 
 static std::string LlmChat(const std::string& userUtf8) {
-    if (!llm::HaveKey()) llm::UsePet(g_petId);  
+    // Reload config.ini before every turn so petctl changes take effect immediately.
+    llm::UsePet(g_petId);
     if (!llm::HaveKey()) return "";
     const std::string clean = llm::Utf8Fix(userUtf8);   
     
@@ -1026,10 +1027,11 @@ void Turn(const std::string& line, const DisplayFn& display) {
     bool sentSay = false;
     if (RuleParse(t, sentSay)) return;
     IpcStr(IPC_SAY, Pick(kHello));
-    display(Kind::Info, (std::string("（") +
-             (llm::HaveKey() ? "LLM 调用失败: " + llm::LastError()
-                             : std::string("LLM 未配置（请设置 Base URL / 模型 / API Key，或本地 Ollama）")) +
-             "，随机回应了）").c_str());
+    std::string llmErr;
+    if (llm::Base().empty()) llmErr = "未配置 Base URL";
+    else if (llm::Model().empty()) llmErr = "未配置模型 (Model)";
+    else llmErr = llm::LastError().empty() ? "LLM 调用失败" : llm::LastError();
+    display(Kind::Info, (std::string("（LLM 调用失败: ") + llmErr + "，随机回应了）").c_str());
 }
 
 }

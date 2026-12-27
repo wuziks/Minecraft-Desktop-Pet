@@ -3678,6 +3678,10 @@ static bool DespawnPet(int id);
 static std::string HoldIdName(int id);   
 
 static bool SaveSessionSnapshot();
+static void FlushPetConfig(int petId) {
+    WritePrivateProfileStringA(nullptr, nullptr, nullptr, petcfg::ConfigPathA(petId).c_str());
+    llm::NotifyConfigChanged(petId);
+}
 static bool LoadSessionSnapshot();
 
 static LRESULT CALLBACK IpcWndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
@@ -3775,12 +3779,11 @@ static LRESULT CALLBACK IpcWndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case IPC_MODEL: {      
         wchar_t buf[256]{};
         IpcReadStr(cds, buf, 256);
-        if (buf[0]) {
-            char mb[512]{};
-            WideCharToMultiByte(CP_UTF8, 0, buf, -1, mb, 512, nullptr, nullptr);
-            petcfg::EnsurePetDirs(petId);
-            WritePrivateProfileStringA("chat", "model", mb, petcfg::ConfigPathA(petId).c_str());
-        }
+        char mb[512]{};
+        WideCharToMultiByte(CP_UTF8, 0, buf, -1, mb, 512, nullptr, nullptr);
+        petcfg::EnsurePetDirs(petId);
+        WritePrivateProfileStringA("chat", "model", mb, petcfg::ConfigPathA(petId).c_str());
+        FlushPetConfig(petId);
         return TRUE;
     }
     case IPC_KEY: {        
@@ -3791,6 +3794,7 @@ static LRESULT CALLBACK IpcWndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         petcfg::EnsurePetDirs(petId);
         // Empty is valid (keyless OpenAI-compatible endpoints such as Ollama).
         WritePrivateProfileStringA("chat", "apikey", mb, petcfg::ConfigPathA(petId).c_str());
+        FlushPetConfig(petId);
         return TRUE;
     }
     case IPC_THINK: {      
@@ -3798,17 +3802,18 @@ static LRESULT CALLBACK IpcWndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (cds->lpData && cds->cbData >= 4) v = *(const DWORD*)cds->lpData;
         petcfg::EnsurePetDirs(petId);
         WritePrivateProfileStringA("chat", "thinking", v ? "1" : "0", petcfg::ConfigPathA(petId).c_str());
+        FlushPetConfig(petId);
         return TRUE;
     }
     case IPC_BASE: {       
         wchar_t buf[256]{};
         IpcReadStr(cds, buf, 256);
-        if (buf[0]) {
-            char mb[512]{};
-            WideCharToMultiByte(CP_UTF8, 0, buf, -1, mb, 512, nullptr, nullptr);
-            petcfg::EnsurePetDirs(petId);
-            WritePrivateProfileStringA("chat", "base", mb, petcfg::ConfigPathA(petId).c_str());
-        }
+        char mb[512]{};
+        WideCharToMultiByte(CP_UTF8, 0, buf, -1, mb, 512, nullptr, nullptr);
+        petcfg::EnsurePetDirs(petId);
+        // Empty base is allowed and intentionally disables requests until configured.
+        WritePrivateProfileStringA("chat", "base", mb, petcfg::ConfigPathA(petId).c_str());
+        FlushPetConfig(petId);
         return TRUE;
     }
     case IPC_CLEARMEM:     

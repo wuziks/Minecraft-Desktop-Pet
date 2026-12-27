@@ -583,7 +583,7 @@ public:
                 llm::UsePet(fbPet);
                 bool fbKey = llm::HaveKey();
                 llm::Unlock();
-                if (!fbKey) { BrainSay(L"没配 API Key，命令我想不出来…"); return finish(); }
+                if (!fbKey) { BrainSay(L"没配 Base URL / 模型，命令我想不出来…"); return finish(); }
                 gen_ = std::make_shared<FbGenCtx>();
                 gen_->task = task_;
                 gen_->petId = fbPet;

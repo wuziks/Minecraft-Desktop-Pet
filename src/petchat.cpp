@@ -100,10 +100,9 @@ int main() {
     std::string who = llm::WideToUtf8(nmW);
     if (who.empty()) who = "Steve";   
     if (!llm::HaveKey())
-        OutUtf8(("PET Chat (规则模式, " + who + ") —— 未配置 LLM。"
+        OutUtf8(("PET Chat (规则模式, " + who + ") —— 未配置 LLM（需要 Base URL 与模型）。"
                  "请在 %APPDATA%\\WinCraft\\pets\\" + std::to_string(petId) + "\\config.ini 的 [chat] 设置 "
-                 "base=、model=、apikey=（本地 Ollama 可留空 apikey），或在 petctl 面板「AI 配置」页设置；"
-                 "也可用环境变量 DEEPSEEK_API_KEY / OPENAI_API_KEY。\n").c_str());
+                 "base=、model=、apikey=（API Key 可留空，本地 Ollama 如 http://localhost:11434/v1），或在 petctl 面板「AI 配置」页设置。\n").c_str());
     else
         OutUtf8((std::string("PET Chat (LLM: ") + llm::Model() + " @ " + llm::Base() + ", " + who + ") —— 对话模式，exit 退出\n").c_str());
     OutUtf8((std::string("设定/记忆：") + llm::ChatDir() + "\\ （记住X / 忘掉X / 看看记忆 / 设定X / 设定 / 新会话 / 切换宠物 N）\n").c_str());

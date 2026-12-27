@@ -18,6 +18,7 @@ void Unlock();
 
 bool Init(int petId = 1);                       
 void UsePet(int petId);                         
+void NotifyConfigChanged(int petId = 1);
 int  PetId();                                   
 bool HaveKey();
 const std::string& Key();

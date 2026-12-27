@@ -10,6 +10,7 @@
 #include <cwchar>
 #include <algorithm>
 #include <mutex>
+#include <atomic>
 
 #pragma comment(lib, "winhttp.lib")
 
@@ -24,7 +25,11 @@ static int g_petId = 1;
 static std::string g_persona;
 static std::vector<std::string> g_memory;
 static std::string g_key, g_base, g_model;
-static std::string g_lastErr;             
+static std::string g_lastErr;
+static DWORD g_connectMs = 30000;
+static DWORD g_recvMs = 300000;
+static DWORD g_lastStatus = 0;
+static std::atomic<int> g_reloadPet{0};             
 
 
 
@@ -88,6 +93,16 @@ static std::string LowerAscii(std::string s) {
     return s;
 }
 
+static DWORD ReadChatTimeoutMs(const std::string& path, const char* key, int defSec) {
+    char buf[64]{};
+    GetPrivateProfileStringA("chat", key, "", buf, 64, path.c_str());
+    int sec = atoi(TrimAscii(buf).c_str());
+    if (sec <= 0) sec = defSec;
+    if (sec < 1) sec = 1;
+    if (sec > 86400) sec = 86400;
+    return (DWORD)sec * 1000u;
+}
+
 bool Init(int petId) {
     if (petId < 1) petId = 1;
     g_petId = petId;
@@ -95,12 +110,12 @@ bool Init(int petId) {
     g_chatDir = petcfg::ChatDirA(petId);               
     std::string path = petcfg::ConfigPathA(petId);      
     char buf[256]{};
-    GetPrivateProfileStringA("chat", "base", "https://api.deepseek.com", buf, 256, path.c_str());
+    GetPrivateProfileStringA("chat", "base", "", buf, 256, path.c_str());
     g_base = TrimAscii(buf);
-    if (g_base.empty()) g_base = "https://api.deepseek.com";
-    GetPrivateProfileStringA("chat", "model", "deepseek-flash", buf, 256, path.c_str());
+    // No implicit runtime fallback: an empty base/model must never silently
+    // fall back to a cloud endpoint. Defaults are only initial UI values.
+    GetPrivateProfileStringA("chat", "model", "", buf, 256, path.c_str());
     g_model = TrimAscii(buf);
-    if (g_model.empty()) g_model = "deepseek-flash";
     GetPrivateProfileStringA("chat", "apikey", "", buf, 256, path.c_str());
     g_key = TrimAscii(buf);
     if (g_key.empty() && LowerAscii(g_base).find("deepseek.com") != std::string::npos) {
@@ -108,6 +123,8 @@ bool Init(int petId) {
         if (GetEnvironmentVariableA("DEEPSEEK_API_KEY", env, 256)) g_key = TrimAscii(env);
         if (g_key.empty() && GetEnvironmentVariableA("OPENAI_API_KEY", env, 256)) g_key = TrimAscii(env);
     }
+    g_connectMs = ReadChatTimeoutMs(path, "connect_timeout", 30);
+    g_recvMs = ReadChatTimeoutMs(path, "recv_timeout", 300);
     g_persona = ReadTextFile(g_chatDir + "\\persona.txt");
     if (g_persona.empty()) {
         WriteTextFile(g_chatDir + "\\persona.txt", kDefaultPersona);
@@ -127,16 +144,26 @@ bool Init(int petId) {
     return true;
 }
 
-void UsePet(int petId) { Init(petId); }
+void UsePet(int petId) {
+    g_reloadPet.store(0);
+    Init(petId);
+}
+void NotifyConfigChanged(int petId) {
+    if (petId < 1) petId = 1;
+    g_reloadPet.store(petId);
+    // Best-effort immediate reload without blocking the caller/UI thread.
+    if (g_ctxMx.try_lock()) {
+        int p = g_reloadPet.exchange(0);
+        if (p > 0) Init(p);
+        g_ctxMx.unlock();
+    }
+}
 int PetId() { return g_petId; }
 
 bool HaveKey() {
-    if (!g_key.empty()) return true;
-    // Local/custom OpenAI-compatible endpoints (e.g. Ollama) may not require an API key.
-    std::string b = LowerAscii(TrimAscii(g_base));
-    while (!b.empty() && b.back() == '/') b.pop_back();
-    if (b.empty()) return false;
-    return b.find("deepseek.com") == std::string::npos;
+    // Endpoint readiness depends only on Base URL + Model; an API key is optional
+    // for OpenAI-compatible services such as local Ollama.
+    return !TrimAscii(g_base).empty() && !TrimAscii(g_model).empty();
 }
 std::string LastError() { return g_lastErr; }
 const std::string& Key() { return g_key; }
@@ -239,6 +266,9 @@ static bool ParseEndpoint(Endpoint& ep) {
         }
     }
     if (host.empty()) return false;
+    // Resolve localhost to 127.0.0.1 so WinHTTP connects directly without DNS/stack quirks.
+    if (_wcsicmp(host.c_str(), L"localhost") == 0 || _wcsicmp(host.c_str(), L"localhost.") == 0)
+        host = L"127.0.0.1";
     std::wstring p = basePath;
     while (!p.empty() && p.back() == L'/') p.pop_back();
     static const std::wstring kSuffix = L"/chat/completions";
@@ -256,59 +286,164 @@ static bool ParseEndpoint(Endpoint& ep) {
     return true;
 }
 
-static bool HttpPost(const Endpoint& ep, const std::string& body, std::string& out, DWORD recvMs = 30000) {
-    DWORD access = WINHTTP_ACCESS_TYPE_DEFAULT_PROXY;
-    if (_wcsicmp(ep.host.c_str(), L"localhost") == 0 ||
-        _wcsicmp(ep.host.c_str(), L"127.0.0.1") == 0 ||
-        _wcsicmp(ep.host.c_str(), L"::1") == 0)
-        access = WINHTTP_ACCESS_TYPE_NO_PROXY;
-    HINTERNET ses = WinHttpOpen(L"wincraft-llm/1.0", access,
+static std::string EndpointUrl(const Endpoint& ep) {
+    std::string host = WideToUtf8(ep.host);
+    std::string url = ep.secure ? "https://" : "http://";
+    if (host.find(':') != std::string::npos) url += "[" + host + "]";
+    else url += host;
+    const INTERNET_PORT defPort = ep.secure ? INTERNET_DEFAULT_HTTPS_PORT : INTERNET_DEFAULT_HTTP_PORT;
+    if (ep.port != defPort) url += ":" + std::to_string((unsigned)ep.port);
+    url += WideToUtf8(ep.path);
+    return url;
+}
+
+static std::string SanitizeLog(const std::string& s) {
+    std::string o;
+    o.reserve(s.size());
+    for (char c : s) {
+        unsigned char u = (unsigned char)c;
+        if (u < 0x20 || u == 0x7F) o += ' ';
+        else o += c;
+    }
+    if (o.size() > 500) { o.resize(500); o += "..."; }
+    return o;
+}
+
+static void LlmLogLine(const std::string& url, const std::string& model,
+                       long status, const std::string& err) {
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    char head[96]{};
+    snprintf(head, sizeof(head), "[%04d-%02d-%02d %02d:%02d:%02d] pet=%d",
+             (int)st.wYear, (int)st.wMonth, (int)st.wDay,
+             (int)st.wHour, (int)st.wMinute, (int)st.wSecond, g_petId);
+    std::string line = head;
+    line += " url=" + SanitizeLog(url.empty() ? "-" : url);
+    line += " model=" + SanitizeLog(model.empty() ? "-" : model);
+    line += " status=" + (status >= 0 ? std::to_string(status) : std::string("-"));
+    if (!err.empty()) line += " error=" + SanitizeLog(err);
+    line += "\r\n";
+    petcfg::EnsurePetDirs(g_petId);
+    std::wstring path = petcfg::AppDataWinCraft() + L"\\llm.log";
+    HANDLE f = CreateFileW(path.c_str(), FILE_APPEND_DATA,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                           OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;
+    DWORD got = 0;
+    WriteFile(f, line.data(), (DWORD)line.size(), &got, nullptr);
+    CloseHandle(f);
+}
+
+static std::string HttpErrText(const char* stage, DWORD gle, const Endpoint& ep) {
+    char buf[768]{};
+    const std::string url = EndpointUrl(ep);
+    const unsigned long long connS = (unsigned long long)(g_connectMs / 1000);
+    const unsigned long long recvS = (unsigned long long)(g_recvMs / 1000);
+    switch (gle) {
+    case 12002: // ERROR_WINHTTP_TIMEOUT
+        snprintf(buf, sizeof(buf),
+                 "请求超时 (gle=12002, 连接超时 %llus, 接收超时 %llus, 阶段=%s) URL=%s",
+                 connS, recvS, stage, url.c_str());
+        break;
+    case 12029: // ERROR_WINHTTP_CANNOT_CONNECT
+        snprintf(buf, sizeof(buf),
+                 "连接失败 (gle=12029, 无法连接到服务，请确认 Base URL/端口正确且服务已启动, 阶段=%s) URL=%s",
+                 stage, url.c_str());
+        break;
+    case 12007: // ERROR_WINHTTP_NAME_NOT_RESOLVED
+        snprintf(buf, sizeof(buf), "域名解析失败 (gle=12007, 阶段=%s) URL=%s", stage, url.c_str());
+        break;
+    case 12030: // ERROR_WINHTTP_CONNECTION_ERROR
+        snprintf(buf, sizeof(buf), "连接被中断或拒绝 (gle=12030, 阶段=%s) URL=%s", stage, url.c_str());
+        break;
+    case 12005: // ERROR_WINHTTP_INVALID_URL
+        snprintf(buf, sizeof(buf), "URL 无效 (gle=12005, 阶段=%s) URL=%s", stage, url.c_str());
+        break;
+    default:
+        snprintf(buf, sizeof(buf), "HTTP 请求失败 (gle=%lu, 阶段=%s) URL=%s",
+                 (unsigned long)gle, stage, url.c_str());
+        break;
+    }
+    return std::string(buf);
+}
+
+static bool HttpPost(const Endpoint& ep, const std::string& body, std::string& out) {
+    g_lastStatus = 0;
+    // Always connect directly: ignore system/WinINET proxy configuration so a
+    // global proxy cannot stall local endpoints such as Ollama.
+    HINTERNET ses = WinHttpOpen(L"wincraft-llm/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY,
                                 WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!ses) return false;
-    WinHttpSetTimeouts(ses, 15000, 15000, 15000, recvMs);
+    if (!ses) {
+        g_lastErr = HttpErrText("open-session", GetLastError(), ep);
+        return false;
+    }
+    if (!WinHttpSetTimeouts(ses, (int)g_connectMs, (int)g_connectMs,
+                            (int)g_connectMs, (int)g_recvMs)) {
+        g_lastErr = HttpErrText("set-timeouts", GetLastError(), ep);
+        WinHttpCloseHandle(ses);
+        return false;
+    }
     bool ok = false;
-    char err[256]{};
     HINTERNET con = WinHttpConnect(ses, ep.host.c_str(), ep.port, 0);
-    if (con) {
+    if (!con) {
+        g_lastErr = HttpErrText("connect", GetLastError(), ep);
+    } else {
         HINTERNET req = WinHttpOpenRequest(con, L"POST", ep.path.c_str(), nullptr,
                                            WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                            ep.secure ? WINHTTP_FLAG_SECURE : 0);
-        if (req) {
+        if (!req) {
+            g_lastErr = HttpErrText("open-request", GetLastError(), ep);
+        } else {
             std::wstring hdr = L"Content-Type: application/json\r\n";
-            if (!g_key.empty()) hdr += L"Authorization: Bearer " + Utf8ToWide(g_key) + L"\r\n";
-            if (WinHttpSendRequest(req, hdr.c_str(), (DWORD)-1,
-                                   (LPVOID)body.data(), (DWORD)body.size(), (DWORD)body.size(), 0) &&
-                WinHttpReceiveResponse(req, nullptr)) {
+            std::string key = TrimAscii(g_key);
+            if (!key.empty()) hdr += L"Authorization: Bearer " + Utf8ToWide(key) + L"\r\n";
+            if (!WinHttpSendRequest(req, hdr.c_str(), (DWORD)-1,
+                                    (LPVOID)body.data(), (DWORD)body.size(), (DWORD)body.size(), 0)) {
+                g_lastErr = HttpErrText("send", GetLastError(), ep);
+            } else if (!WinHttpReceiveResponse(req, nullptr)) {
+                g_lastErr = HttpErrText("receive", GetLastError(), ep);
+            } else {
+                bool readErr = false;
+                DWORD readGle = 0;
                 for (;;) {
                     DWORD av = 0;
-                    if (!WinHttpQueryDataAvailable(req, &av) || !av) break;
+                    if (!WinHttpQueryDataAvailable(req, &av)) {
+                        readErr = true; readGle = GetLastError(); break;
+                    }
+                    if (!av) break;
                     std::string chunk(av, '\0');
                     DWORD got = 0;
-                    if (!WinHttpReadData(req, chunk.data(), av, &got)) break;
+                    if (!WinHttpReadData(req, chunk.data(), av, &got)) {
+                        readErr = true; readGle = GetLastError(); break;
+                    }
+                    if (got == 0) break;
                     out.append(chunk, 0, got);
                 }
-                DWORD sc = 0, scSz = sizeof(sc);
-                bool statusOk = true;
-                if (WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                                        nullptr, &sc, &scSz, 0) && sc != 200) {
-                    std::string hostU = WideToUtf8(ep.host);
-                    snprintf(err, sizeof(err), "HTTP %u @ %s: %.120s", sc, hostU.c_str(), out.c_str());
-                    statusOk = false;
+                if (readErr) {
+                    g_lastErr = HttpErrText("receive-body", readGle, ep);
+                } else {
+                    DWORD sc = 0, scSz = sizeof(sc);
+                    bool statusOk = true;
+                    if (WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                                            nullptr, &sc, &scSz, 0)) {
+                        g_lastStatus = sc;
+                        if (sc != 200) {
+                            char msg[768]{};
+                            const std::string url = EndpointUrl(ep);
+                            snprintf(msg, sizeof(msg), "HTTP %u URL=%s: %.160s",
+                                     (unsigned)sc, url.c_str(), out.c_str());
+                            g_lastErr = msg;
+                            statusOk = false;
+                        }
+                    }
+                    ok = statusOk;
                 }
-                ok = statusOk;
-            } else {
-                snprintf(err, sizeof(err), "send/recv fail gle=%lu", GetLastError());
             }
             WinHttpCloseHandle(req);
-        } else {
-            snprintf(err, sizeof(err), "openrequest fail gle=%lu", GetLastError());
         }
         WinHttpCloseHandle(con);
-    } else {
-        snprintf(err, sizeof(err), "connect fail gle=%lu", GetLastError());
     }
     WinHttpCloseHandle(ses);
-    g_lastErr = err;
     return ok;
 }
 
@@ -436,21 +571,33 @@ static std::string ExtractContent(const std::string& js) {
     return "";
 }
 
-void SetModel(const std::string& utf8) {  
-                                          
-    g_model = utf8;
-}
+void SetModel(const std::string& utf8) { g_model = utf8; }
 void SetKey(const std::string& utf8) { g_key = utf8; }
 void SetBase(const std::string& utf8) { g_base = utf8; }
 void SetThinking(bool on) { (void)on; }
 
 std::string Complete(const std::vector<Msg>& msgs, int maxTokens, float temp) {
     g_lastErr.clear();
-    if (g_base.empty()) { g_lastErr = "no base url"; return ""; }
-    if (g_model.empty()) { g_lastErr = "no model"; return ""; }
+    g_lastStatus = 0;
+    const std::string base = TrimAscii(g_base);
+    const std::string model = TrimAscii(g_model);
+    if (base.empty()) {
+        g_lastErr = "未配置 Base URL";
+        LlmLogLine("", model, -1, g_lastErr);
+        return "";
+    }
+    if (model.empty()) {
+        g_lastErr = "未配置模型 (Model)";
+        LlmLogLine("", "", -1, g_lastErr);
+        return "";
+    }
     Endpoint ep;
-    if (!ParseEndpoint(ep)) { g_lastErr = "invalid base url"; return ""; }
-    std::string body = "{\"model\":\"" + JsonEsc(g_model) + "\",\"messages\":[";
+    if (!ParseEndpoint(ep)) {
+        g_lastErr = "Base URL 无效";
+        LlmLogLine("", model, -1, g_lastErr);
+        return "";
+    }
+    std::string body = "{\"model\":\"" + JsonEsc(model) + "\",\"messages\":[";
     bool first = true;
     for (const auto& m : msgs) {
         if (!first) body += ",";
@@ -460,15 +607,22 @@ std::string Complete(const std::vector<Msg>& msgs, int maxTokens, float temp) {
     char tail[96];
     snprintf(tail, 96, "],\"stream\":false,\"max_tokens\":%d,\"temperature\":%.2f}", maxTokens, (double)temp);
     body += tail;
+    const std::string url = EndpointUrl(ep);
     std::string resp;
-    if (!HttpPost(ep, body, resp, 120000)) return "";
+    if (!HttpPost(ep, body, resp)) {
+        LlmLogLine(url, model, g_lastStatus ? (long)g_lastStatus : -1, g_lastErr);
+        return "";
+    }
     std::string content = ExtractContent(resp);
     if (content.empty()) {
-        char e[400]{};
-        snprintf(e, 400, "empty content (finish_reason=%s, reasoning=%s): %.160s",
+        char e[640]{};
+        snprintf(e, sizeof(e), "empty content (finish_reason=%s, reasoning=%s) URL=%s: %.160s",
                  FinishReason(resp).empty() ? "?" : FinishReason(resp).c_str(),
-                 HasReasoning(resp) ? "有" : "无", resp.c_str());
+                 HasReasoning(resp) ? "有" : "无", url.c_str(), resp.c_str());
         g_lastErr = e;
+        LlmLogLine(url, model, g_lastStatus ? (long)g_lastStatus : -1, g_lastErr);
+    } else {
+        LlmLogLine(url, model, g_lastStatus ? (long)g_lastStatus : -1, "");
     }
     return content;
 }

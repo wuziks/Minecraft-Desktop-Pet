@@ -26,7 +26,7 @@ An open-source desktop pet that brings a Minecraft-style block world and surviva
 
 1. Obtain `pet.exe`, `petctl.exe`, and `petchat.exe` (after building them yourself, they are located in `build\Release\`).
 2. Run `petctl.exe` (WinCraft Control) and select your `.minecraft` root folder in the asset settings. The application only reads `versions\26.1\26.1.jar` and resources under `assets`; it does not modify or upload your game files.
-3. To use AI features, open the AI settings and set Base URL, Model (free text), and API Key (may be empty for local/keyless endpoints). The default preset is DeepSeek (`https://api.deepseek.com`, `deepseek-flash`); see [AI Provider Configuration](#ai-provider-configuration) for the full schema and an Ollama example. Configuration is stored per pet in `%APPDATA%\WinCraft\pets\<id>\config.ini`.
+3. To use AI features, open the AI settings and set Base URL and Model (free text); API Key may be empty for local/keyless endpoints. DeepSeek (`https://api.deepseek.com`, `deepseek-flash`) is only an initial wizard/placeholder default, never a runtime fallback when Base URL is empty. See [AI Provider Configuration](#ai-provider-configuration) for the full schema, timeouts, logging, and an Ollama example. Configuration is stored per pet in `%APPDATA%\WinCraft\pets\<id>\config.ini`.
 4. Launch `pet.exe` from the control panel. Without a valid asset folder, `pet.exe` shows `Not ready`; once the correct folder is selected and assets are loaded, it displays normally.
 5. Optional: run `petchat.exe` to chat from a console, or run `pet.exe -console` to use debug commands.
 
@@ -36,16 +36,23 @@ PET calls the OpenAI-compatible `POST /chat/completions` endpoint. Each pet read
 
 ```ini
 [chat]
-base=https://api.deepseek.com
-model=deepseek-flash
-apikey=sk-...
+base=http://localhost:11434/v1
+model=qwen2.5:7b
+apikey=
+connect_timeout=30
+recv_timeout=300
 ```
 
-- `base`: any `http://` or `https://` OpenAI-compatible base URL. Both `.../v1` and origin-only forms are accepted; PET requests `<base>/chat/completions` (origin-only URLs default to `/v1/chat/completions`).
-- `model`: free-form model name; there is no whitelist, dropdown, or preset button in the UI. Base URL, model, and API Key are plain editable text fields; DeepSeek remains only as the default config values.
-- `apikey`: optional. When empty, no `Authorization` header is sent (environment variables `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` are only used as a fallback for the DeepSeek preset).
+- `base`: required at runtime; any `http://` or `https://` OpenAI-compatible base URL. Both `.../v1` and origin-only forms are accepted; PET requests `<base>/chat/completions` (origin-only URLs default to `/v1/chat/completions`). If `base` is empty, PET does **not** send any request and reports `未配置 Base URL`; there is no implicit fallback to a cloud endpoint. `localhost` is resolved to `127.0.0.1`.
+- `model`: required at runtime; free-form model name. There is no whitelist, dropdown, or preset button in the UI; Base URL, Model, and API Key are editable text fields. DeepSeek (`https://api.deepseek.com`, `deepseek-flash`) is only an initial default in the setup wizard / placeholder, not a runtime fallback.
+- `apikey`: optional. When empty, no `Authorization` header is sent and the pet is still considered ready as long as Base URL and Model are set (environment variables `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` are only consulted when `base` points to `deepseek.com`).
+- `connect_timeout`: optional TCP/connect timeout in seconds (default `30`).
+- `recv_timeout`: optional response receive timeout in seconds (default `300`, useful for Ollama cold-start model loading).
+- Requests always use direct connections (`WINHTTP_ACCESS_TYPE_NO_PROXY`), ignoring system/WinINET proxy settings; `localhost`/`127.0.0.1` endpoints are never routed through a proxy.
 - Request body uses only standard fields: `model`, `messages`, `stream`, `max_tokens`, `temperature`.
-- `petctl.exe` can save Base URL / Model / API Key and sync them to all pets; `petchat.exe` uses the same config.
+- Errors include the actual request URL (never the API key) and the WinHTTP error code, e.g. `gle=12002` (timeout, with configured timeouts), `gle=12029` (cannot connect), `gle=12007` (DNS failure).
+- Every LLM request is appended to `%APPDATA%\WinCraft\llm.log` with timestamp, pet id, actual URL, model, HTTP status or `-`, and error details (no API key).
+- `petctl.exe` saves Base URL / Model / API Key into the currently selected pet's `config.ini` and notifies the running `pet.exe` to reload the LLM config for that pet; chat reloads `config.ini` before each turn, so the next message uses the new endpoint. **Sync to All Pets** copies the same fields to pets 1–4.
 
 ### Ollama Example (local)
 
@@ -57,9 +64,11 @@ apikey=sk-...
 base=http://localhost:11434/v1
 model=qwen2.5:7b
 apikey=
+connect_timeout=30
+recv_timeout=300
 ```
 
-3. Start `petchat.exe` or chat from `petctl.exe`; no `Authorization` header is sent. Use **Sync to All Pets** to apply the same settings to pets 2–4.
+3. Start `petchat.exe` or chat from `petctl.exe`; the request goes directly to `http://127.0.0.1:11434/v1/chat/completions` with no `Authorization` header. If the model is cold, the first reply can take longer; increase `recv_timeout` (seconds) in `[chat]` if needed. Check `%APPDATA%\WinCraft\llm.log` to confirm the actual URL/model/status. Use **Sync to All Pets** to apply the same settings to pets 2–4.
 
 ## Building from Source
 
