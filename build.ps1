@@ -71,7 +71,7 @@ if ($vsInfo) {
     if ($generator) {
         Write-Host "[build] selected generator: $generator"
     } else {
-        Write-Host "[build] VS major $vsMajor: generator name not hardcoded; using CMake default generator"
+        Write-Host "[build] VS major ${vsMajor}: generator name not hardcoded; using CMake default generator"
     }
 } else {
     Write-Host "[build] Visual Studio not detected via vswhere; using CMake default generator"
