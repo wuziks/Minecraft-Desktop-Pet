@@ -64,11 +64,10 @@ quit                           # 在 cur 步结束后退出
 
 ## 4. 参考机操作步骤（动态指标采集）
 
-以下命令在 Windows 10 22H2 / Windows 11 24H2 参考机、`Release` 构建下执行：
+以下命令在 Windows 10 22H2 / Windows 11 24H2 参考机、`Release` 构建下执行。构建环境：**VS2026 / VS2022 均可**（需 “使用 C++ 的桌面开发” 工作负载）；`build.ps1` 自动选择最新已安装版本，并打印实际使用的 CMake generator（VS2026 不硬编码 generator 名，交给 CMake 默认 generator 自适应）。也可手动执行 `cmake -S . -B build -A x64` 后再 `cmake --build build --config Release --parallel`。
 
 ```powershell
-cmake -S . -B build -A x64
-cmake --build build --config Release --parallel
+.\build.ps1
 
 # 基线冒烟（手工，见 tools/smoke_matrix.md）
 

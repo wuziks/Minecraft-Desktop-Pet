@@ -16,9 +16,8 @@
 ## 1. M0 夹具快速使用
 
 ```powershell
-# 1) 构建（Windows 参考机）
-cmake -S . -B build -A x64
-cmake --build build --config Release --parallel
+# 1) 构建（Windows 参考机；VS2026 / VS2022 均可，build.ps1 自动选择最新已安装版本并打印实际 CMake generator）
+.\build.ps1
 
 # 2) 确定性回放（自动生成隔离 APPDATA + 假 26.1 根目录，不含任何 MC 资产）
 powershell -ExecutionPolicy Bypass -File tools\run_replay.ps1 -Exe build\Release\pet.exe -Script tests\replay\01_idle.txt -Out $env:TEMP\replay_a.log

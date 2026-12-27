@@ -18,7 +18,7 @@ An open-source desktop pet that brings a Minecraft-style block world and surviva
 ## Requirements
 
 - Windows 10 or Windows 11, x64
-- Visual Studio 2022 with the "Desktop development with C++" workload (MSVC, C++20)
+- Visual Studio 2026 or Visual Studio 2022 with the "Desktop development with C++" workload (MSVC, C++20); `build.ps1` auto-detects the newest installed version
 - CMake 3.20 or newer (the version bundled with Visual Studio is sufficient)
 - A legitimately owned copy of Minecraft: Java Edition 26.1 (only 26.1 is supported; the application reads only `versions\26.1\26.1.jar` and `assets` from it)
 
@@ -38,10 +38,12 @@ From the repository root:
 .\build.ps1
 ```
 
-Or invoke CMake manually:
+`build.ps1` auto-detects the newest installed Visual Studio (Visual Studio 2026 preferred, Visual Studio 2022 fallback) and prints the actual CMake generator read from `build\CMakeCache.txt`. For Visual Studio 2026 it lets CMake choose its default generator instead of hardcoding a generator name.
+
+Or invoke CMake manually with the default generator:
 
 ```powershell
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake -S . -B build -A x64
 cmake --build build --config Release
 ```
 
