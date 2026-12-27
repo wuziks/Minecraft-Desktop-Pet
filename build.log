@@ -1,0 +1,262 @@
+[build] Visual Studio detected: 18.13.12503.80 (C:\Program Files\Microsoft Visual Studio\18\Enterprise)
+[build] VS major 18: generator name not hardcoded; using CMake default generator
+[build] cmake: C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe
+-- Building for: Visual Studio 18 2026
+-- The C compiler identification is MSVC 19.52.37032.0
+-- The CXX compiler identification is MSVC 19.52.37032.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: C:/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/cl.exe - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: C:/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/cl.exe - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (15.7s)
+-- Generating done (0.1s)
+-- Build files have been written to: D:/a/Minecraft-Desktop-Pet/Minecraft-Desktop-Pet/build
+[build] actual CMake generator (CMakeCache.txt): Visual Studio 18 2026
+MSBuild version 18.13.1-1.26561.2+ed0dd0e9b for .NET Framework
+
+  1>Checking Build System
+  Building Custom Rule D:/a/Minecraft-Desktop-Pet/Minecraft-Desktop-Pet/CMakeLists.txt
+  main.cpp
+  Building Custom Rule D:/a/Minecraft-Desktop-Pet/Minecraft-Desktop-Pet/CMakeLists.txt
+  Building Custom Rule D:/a/Minecraft-Desktop-Pet/Minecraft-Desktop-Pet/CMakeLists.txt
+  petctl.cpp
+  petchat.cpp
+  llm.cpp
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petctl.cpp(3911,32): warning C4996: 'wcsicmp': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _wcsicmp. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petctl.cpp(3912,31): warning C4996: 'wcsicmp': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _wcsicmp. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petctl.cpp(3917,38): warning C4996: 'wcsicmp': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _wcsicmp. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petctl.cpp(3920,38): warning C4996: 'wcsicmp': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _wcsicmp. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petctl.cpp(3923,38): warning C4996: 'wcsicmp': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _wcsicmp. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petctl.cpp(3927,38): warning C4996: 'wcsicmp': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _wcsicmp. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petctl.cpp(3930,38): warning C4996: 'wcsicmp': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _wcsicmp. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petctl.cpp(3943,38): warning C4996: 'wcsicmp': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _wcsicmp. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petctl.cpp(3953,25): warning C4996: 'wcsicmp': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _wcsicmp. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petctl.cpp(3956,25): warning C4996: 'wcsicmp': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _wcsicmp. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petctl.cpp(3959,25): warning C4996: 'wcsicmp': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _wcsicmp. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petctl.cpp(3962,25): warning C4996: 'wcsicmp': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _wcsicmp. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+  chatcore.cpp
+  chatcore.cpp
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\chatcore.cpp(204,5): warning C4996: '_wcslwr': This function or variable may be unsafe. Consider using _wcslwr_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\chatcore.cpp(208,9): warning C4996: '_wcslwr': This function or variable may be unsafe. Consider using _wcslwr_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\chatcore.cpp(785,9): warning C4996: '_wcslwr': This function or variable may be unsafe. Consider using _wcslwr_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\chatcore.cpp(787,9): warning C4996: '_wcslwr': This function or variable may be unsafe. Consider using _wcslwr_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\chatcore.cpp(788,9): warning C4996: '_wcslwr': This function or variable may be unsafe. Consider using _wcslwr_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+  llm.cpp
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\chatcore.cpp(204,5): warning C4996: '_wcslwr': This function or variable may be unsafe. Consider using _wcslwr_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petchat.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\chatcore.cpp(208,9): warning C4996: '_wcslwr': This function or variable may be unsafe. Consider using _wcslwr_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petchat.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\chatcore.cpp(785,9): warning C4996: '_wcslwr': This function or variable may be unsafe. Consider using _wcslwr_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petchat.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\chatcore.cpp(787,9): warning C4996: '_wcslwr': This function or variable may be unsafe. Consider using _wcslwr_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petchat.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\chatcore.cpp(788,9): warning C4996: '_wcslwr': This function or variable may be unsafe. Consider using _wcslwr_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petchat.vcxproj]
+  petcfg.cpp
+  petcfg.cpp
+  log.cpp
+C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xutility(5121,18): warning C4244: '=': conversion from 'wchar_t' to 'char', possible loss of data [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petchat.vcxproj]
+  (compiling source file '../src/petcfg.cpp')
+      C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xutility(5121,18):
+      the template instantiation context (the oldest one first) is
+          D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petcfg.cpp(127,24):
+          see reference to function template instantiation or specialization 'std::basic_string<char,std::char_traits<char>,std::allocator<char>>::basic_string<std::_String_iterator<std::_String_val<std::_Simple_types<_Elem>>>,0>(_Iter,_Iter,const _Alloc &)' being compiled
+          with
+          [
+              _Elem=wchar_t,
+              _Iter=std::_String_iterator<std::_String_val<std::_Simple_types<wchar_t>>>,
+              _Alloc=std::allocator<char>
+          ]
+              D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petcfg.cpp(127,24):
+              see the first reference to 'std::basic_string<char,std::char_traits<char>,std::allocator<char>>::basic_string' in 'petcfg::MigrateLegacy'
+          C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xstring(862,17):
+          see reference to function template instantiation or specialization 'void std::basic_string<char,std::char_traits<char>,std::allocator<char>>::_Construct_from_iter<wchar_t*,wchar_t*,_Size_type>(_Iter,const _Sent,_Size)' being compiled
+          with
+          [
+              _Size_type=std::+::_Size_type,
+              _Iter=wchar_t *,
+              _Sent=wchar_t *,
+              _Size=std::+::_Size_type
+          ]
+          C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xstring(1018,18):
+          see reference to function template instantiation or specialization '_OutIt *std::_Copy_n_unchecked4<wchar_t*,_Size,char*>(_InIt,_SizeTy,_OutIt)' being compiled
+          with
+          [
+              _OutIt=char *,
+              _Size=std::+::_Size_type,
+              _InIt=wchar_t *,
+              _SizeTy=std::+::_Size_type
+          ]
+  
+  Generating Code...
+  json_text.cpp
+C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xutility(5121,18): warning C4244: '=': conversion from 'wchar_t' to 'char', possible loss of data [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\petctl.vcxproj]
+  (compiling source file '../src/petcfg.cpp')
+      C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xutility(5121,18):
+      the template instantiation context (the oldest one first) is
+          D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petcfg.cpp(127,24):
+          see reference to function template instantiation or specialization 'std::basic_string<char,std::char_traits<char>,std::allocator<char>>::basic_string<std::_String_iterator<std::_String_val<std::_Simple_types<_Elem>>>,0>(_Iter,_Iter,const _Alloc &)' being compiled
+          with
+          [
+              _Elem=wchar_t,
+              _Iter=std::_String_iterator<std::_String_val<std::_Simple_types<wchar_t>>>,
+              _Alloc=std::allocator<char>
+          ]
+              D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petcfg.cpp(127,24):
+              see the first reference to 'std::basic_string<char,std::char_traits<char>,std::allocator<char>>::basic_string' in 'petcfg::MigrateLegacy'
+          C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xstring(862,17):
+          see reference to function template instantiation or specialization 'void std::basic_string<char,std::char_traits<char>,std::allocator<char>>::_Construct_from_iter<wchar_t*,wchar_t*,_Size_type>(_Iter,const _Sent,_Size)' being compiled
+          with
+          [
+              _Size_type=std::+::_Size_type,
+              _Iter=wchar_t *,
+              _Sent=wchar_t *,
+              _Size=std::+::_Size_type
+          ]
+          C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xstring(1018,18):
+          see reference to function template instantiation or specialization '_OutIt *std::_Copy_n_unchecked4<wchar_t*,_Size,char*>(_InIt,_SizeTy,_OutIt)' being compiled
+          with
+          [
+              _OutIt=char *,
+              _Size=std::+::_Size_type,
+              _InIt=wchar_t *,
+              _SizeTy=std::+::_Size_type
+          ]
+  
+  mc_files.cpp
+  Generating Code...
+  registry.cpp
+  inventory.cpp
+  petchat.vcxproj -> D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\Release\petchat.exe
+  recipe.cpp
+C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xutility(5121,18): warning C4244: '=': conversion from 'wchar_t' to 'char', possible loss of data [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\pet.vcxproj]
+  (compiling source file '../src/recipe.cpp')
+      C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xutility(5121,18):
+      the template instantiation context (the oldest one first) is
+          D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\recipe.cpp(273,14):
+          see reference to function template instantiation or specialization 'std::basic_string<char,std::char_traits<char>,std::allocator<char>> &std::basic_string<char,std::char_traits<char>,std::allocator<char>>::assign<std::_String_iterator<std::_String_val<std::_Simple_types<_Elem>>>,0>(const _Iter,const _Iter)' being compiled
+          with
+          [
+              _Elem=wchar_t,
+              _Iter=std::_String_iterator<std::_String_val<std::_Simple_types<wchar_t>>>
+          ]
+              D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\recipe.cpp(273,20):
+              see the first reference to 'std::basic_string<char,std::char_traits<char>,std::allocator<char>>::assign' in 'recipe::`anonymous-namespace'::LoadOneRecipe'
+          C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xstring(1704,32):
+          see reference to function template instantiation or specialization 'std::basic_string<char,std::char_traits<char>,std::allocator<char>>::basic_string<wchar_t*,0>(_Iter,_Iter,const _Alloc &)' being compiled
+          with
+          [
+              _Iter=wchar_t *,
+              _Alloc=std::allocator<char>
+          ]
+          C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xstring(862,17):
+          see reference to function template instantiation or specialization 'void std::basic_string<char,std::char_traits<char>,std::allocator<char>>::_Construct_from_iter<wchar_t*,wchar_t*,_Size_type>(_Iter,const _Sent,_Size)' being compiled
+          with
+          [
+              _Size_type=unsigned __int64,
+              _Iter=wchar_t *,
+              _Sent=wchar_t *,
+              _Size=unsigned __int64
+          ]
+          C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xstring(1018,18):
+          see reference to function template instantiation or specialization '_OutIt *std::_Copy_n_unchecked4<wchar_t*,_Size,char*>(_InIt,_SizeTy,_OutIt)' being compiled
+          with
+          [
+              _OutIt=char *,
+              _Size=unsigned __int64,
+              _InIt=wchar_t *,
+              _SizeTy=unsigned __int64
+          ]
+  
+  furnace.cpp
+  falling_blocks.cpp
+  petctl.vcxproj -> D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\Release\petctl.exe
+  menu.cpp
+  container_view.cpp
+  session_codec.cpp
+  mining.cpp
+  survival.cpp
+  lighting.cpp
+  pick.cpp
+  particles.cpp
+  dropitems.cpp
+  arrows.cpp
+  mobs.cpp
+  Generating Code...
+  Compiling...
+  brain.cpp
+  skill.cpp
+  skills_nav.cpp
+  skills_build.cpp
+  skills_social.cpp
+  skills_survival.cpp
+  skills_desktop.cpp
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\skills_desktop.cpp(895,58): warning C4805: '!=': unsafe mix of type 'BOOL' and type 'bool' in operation [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\pet.vcxproj]
+  skills_fallback.cpp
+  uia.cpp
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\uia.cpp(661,9): warning C4996: '_wcslwr': This function or variable may be unsafe. Consider using _wcslwr_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\pet.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\uia.cpp(662,9): warning C4996: '_wcslwr': This function or variable may be unsafe. Consider using _wcslwr_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\pet.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\uia.cpp(750,17): warning C4996: '_wcslwr': This function or variable may be unsafe. Consider using _wcslwr_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\pet.vcxproj]
+  overlay.cpp
+  skillmem.cpp
+  autobrain.cpp
+  llm.cpp
+  unifont.cpp
+  petcfg.cpp
+C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xutility(5121,18): warning C4244: '=': conversion from 'wchar_t' to 'char', possible loss of data [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\pet.vcxproj]
+  (compiling source file '../src/petcfg.cpp')
+      C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xutility(5121,18):
+      the template instantiation context (the oldest one first) is
+          D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petcfg.cpp(127,24):
+          see reference to function template instantiation or specialization 'std::basic_string<char,std::char_traits<char>,std::allocator<char>>::basic_string<std::_String_iterator<std::_String_val<std::_Simple_types<_Elem>>>,0>(_Iter,_Iter,const _Alloc &)' being compiled
+          with
+          [
+              _Elem=wchar_t,
+              _Iter=std::_String_iterator<std::_String_val<std::_Simple_types<wchar_t>>>,
+              _Alloc=std::allocator<char>
+          ]
+              D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\petcfg.cpp(127,24):
+              see the first reference to 'std::basic_string<char,std::char_traits<char>,std::allocator<char>>::basic_string' in 'petcfg::MigrateLegacy'
+          C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xstring(862,17):
+          see reference to function template instantiation or specialization 'void std::basic_string<char,std::char_traits<char>,std::allocator<char>>::_Construct_from_iter<wchar_t*,wchar_t*,_Size_type>(_Iter,const _Sent,_Size)' being compiled
+          with
+          [
+              _Size_type=std::+::_Size_type,
+              _Iter=wchar_t *,
+              _Sent=wchar_t *,
+              _Size=std::+::_Size_type
+          ]
+          C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\xstring(1018,18):
+          see reference to function template instantiation or specialization '_OutIt *std::_Copy_n_unchecked4<wchar_t*,_Size,char*>(_InIt,_SizeTy,_OutIt)' being compiled
+          with
+          [
+              _OutIt=char *,
+              _Size=std::+::_Size_type,
+              _InIt=wchar_t *,
+              _SizeTy=std::+::_Size_type
+          ]
+  
+  renderer.cpp
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\renderer.cpp(939,38): warning C4244: '=': conversion from 'UINT' to 'float', possible loss of data [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\pet.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\renderer.cpp(939,49): warning C4244: '=': conversion from 'UINT' to 'float', possible loss of data [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\pet.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\renderer.cpp(977,12): warning C4244: '=': conversion from 'UINT' to 'float', possible loss of data [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\pet.vcxproj]
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\renderer.cpp(977,23): warning C4244: '=': conversion from 'UINT' to 'float', possible loss of data [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\pet.vcxproj]
+  skin.cpp
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\skin.cpp(430,19): warning C4996: '_wgetenv': This function or variable may be unsafe. Consider using _wdupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\pet.vcxproj]
+  player.cpp
+  model.cpp
+  sound.cpp
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\miniaudio.h(80532,82): warning C4244: '=': conversion from 'ma_uint64' to 'ma_uint32', possible loss of data [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\pet.vcxproj]
+  (compiling source file '../src/sound.cpp')
+  
+  Generating Code...
+  Compiling...
+  debug_hooks.cpp
+D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\src\debug_hooks.cpp(233,17): warning C4996: 'sscanf': This function or variable may be unsafe. Consider using sscanf_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\pet.vcxproj]
+  Generating Code...
+  stb_vorbis_impl.c
+  miniz.c
+  Generating Code...
+  pet.vcxproj -> D:\a\Minecraft-Desktop-Pet\Minecraft-Desktop-Pet\build\Release\pet.exe
+  Building Custom Rule D:/a/Minecraft-Desktop-Pet/Minecraft-Desktop-Pet/CMakeLists.txt

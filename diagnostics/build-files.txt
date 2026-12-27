@@ -1,0 +1,39 @@
+=== build top-level ===
+
+Name                       Mode  Length
+----                       ----  ------
+ALL_BUILD.dir              d---- 
+CMakeFiles                 d---- 
+pet.dir                    d---- 
+petchat.dir                d---- 
+petctl.dir                 d---- 
+Release                    d---- 
+x64                        d---- 
+ZERO_CHECK.dir             d---- 
+ALL_BUILD.vcxproj          -a--- 87608
+ALL_BUILD.vcxproj.filters  -a--- 303
+cmake_install.cmake        -a--- 1958
+CMakeCache.txt             -a--- 14709
+Pet.slnx                   -a--- 1489
+pet.vcxproj                -a--- 106772
+pet.vcxproj.filters        -a--- 7014
+petchat.vcxproj            -a--- 100860
+petchat.vcxproj.filters    -a--- 1053
+petctl.vcxproj             -a--- 101010
+petctl.vcxproj.filters     -a--- 1052
+ZERO_CHECK.vcxproj         -a--- 87216
+ZERO_CHECK.vcxproj.filters -a--- 546
+
+=== build\Release ===
+
+Name         Length
+----         ------
+pet.exe     4108800
+petchat.exe  212992
+petctl.exe   458752
+
+=== CMakeCache generator ===
+CMAKE_GENERATOR:INTERNAL=Visual Studio 18 2026
+CMAKE_GENERATOR_INSTANCE:INTERNAL=C:/Program Files/Microsoft Visual Studio/18/Enterprise
+CMAKE_GENERATOR_PLATFORM:INTERNAL=x64
+CMAKE_GENERATOR_TOOLSET:INTERNAL=
