@@ -7,17 +7,25 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      # build.ps1 auto-detects the newest installed Visual Studio (VS2026 / VS2022)
-      # and prints the actual CMake generator read from build\CMakeCache.txt.
       - name: Build (Release x64)
         shell: pwsh
-        run: .\build.ps1
+        run: |
+          $ErrorActionPreference = "Continue"
+          if (Test-Path build.log) { Remove-Item -Force build.log }
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 *> build.log
+          $code = $LASTEXITCODE
+          if (-not (Test-Path build.log)) { "build.ps1 produced no output" | Set-Content build.log }
+          Get-Content build.log -Tail 200 | ForEach-Object { Write-Host $_ }
+          exit $code
 
       - name: Verify artifacts
         shell: pwsh
@@ -100,3 +108,85 @@ jobs:
           name: replay-ci-log
           path: replay_ci.log
           if-no-files-found: ignore
+
+      # Self-delivery: push build.log, diagnostics and the portable zip to an orphan
+      # ci-artifacts branch (single commit, force-pushed) so it can be fetched without
+      # access to the GitHub Actions web UI. The token is passed via a git extraheader
+      # env var and is never printed or written to a file.
+      - name: Publish CI artifacts to ci-artifacts branch
+        if: always()
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP "ci-artifacts-repo"
+          Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          $diag = Join-Path $tmp "diagnostics"
+          New-Item -ItemType Directory -Force -Path $diag | Out-Null
+
+          if (Test-Path build.log) {
+            Copy-Item -Force build.log (Join-Path $tmp "build.log")
+          } else {
+            "build.log not found (build step may not have run)" | Set-Content (Join-Path $tmp "build.log")
+          }
+
+          $vswhereOut = Join-Path $diag "vswhere.json"
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          if (Test-Path $vswhere) {
+            & $vswhere -all -products * -prerelease -format json *> $vswhereOut
+          } else {
+            "vswhere.exe not found at $vswhere" | Set-Content (Join-Path $diag "vswhere.txt")
+          }
+
+          $cmakeVerOut = Join-Path $diag "cmake-version.txt"
+          if (Get-Command cmake -ErrorAction SilentlyContinue) {
+            cmake --version *> $cmakeVerOut
+          } else {
+            "cmake not found in PATH" | Set-Content $cmakeVerOut
+          }
+
+          $buildFilesOut = Join-Path $diag "build-files.txt"
+
+          & {
+            if (Test-Path build) {
+              "=== build top-level ==="
+              Get-ChildItem build -Force | Select-Object Name,Mode,Length | Format-Table -AutoSize
+              if (Test-Path build\Release) {
+                "=== build\Release ==="
+                Get-ChildItem build\Release -Force | Select-Object Name,Length | Format-Table -AutoSize
+              } else {
+                "build\Release not found"
+              }
+              if (Test-Path build\CMakeCache.txt) {
+                "=== CMakeCache generator ==="
+                Select-String -Path build\CMakeCache.txt -Pattern '^CMAKE_GENERATOR' | ForEach-Object { $_.Line }
+              } else {
+                "build\CMakeCache.txt not found"
+              }
+              if (Test-Path build\CMakeFiles\CMakeError.log) {
+                "=== CMakeError.log (tail) ==="
+                Get-Content build\CMakeFiles\CMakeError.log -Tail 50
+              }
+            } else {
+              "build directory not found"
+            }
+          } *> $buildFilesOut
+
+          if (Test-Path dist\m0-windows-x64) {
+            Compress-Archive -Path (Join-Path $PWD "dist\m0-windows-x64\*") `
+              -DestinationPath (Join-Path $tmp "m0-windows-x64.zip") -Force
+          }
+
+          git -C $tmp init -q
+          git -C $tmp symbolic-ref HEAD refs/heads/ci-artifacts
+          git -C $tmp config user.name "github-actions[bot]"
+          git -C $tmp config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C $tmp add -A
+          git -C $tmp commit -q -m "ci artifacts: run $env:GITHUB_RUN_ID attempt $env:GITHUB_RUN_ATTEMPT ($env:GITHUB_SHA)"
+          $basic = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("x-access-token:$env:GITHUB_TOKEN"))
+          $env:GIT_CONFIG_COUNT = "1"
+          $env:GIT_CONFIG_KEY_0 = "http.extraheader"
+          $env:GIT_CONFIG_VALUE_0 = "AUTHORIZATION: basic $basic"
+          git -C $tmp push --force "https://github.com/$env:GITHUB_REPOSITORY.git" "HEAD:refs/heads/ci-artifacts"
+          if ($LASTEXITCODE -ne 0) { throw "failed to push ci-artifacts branch" }
