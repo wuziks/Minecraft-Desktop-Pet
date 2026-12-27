@@ -133,8 +133,6 @@ static const TrItem kTr[] = {
     { L"API Key", L"API Key", L"API キー" },
     { L"Base URL", L"Base URL", L"ベース URL" },
     { L"保存 Key / URL / 模型", L"Save Key / URL / Model", L"キー / URL / モデルを保存" },
-    { L"填入 DeepSeek 默认", L"Fill DeepSeek Defaults", L"DeepSeek 推奨値を入力" },
-    { L"获取 API Key（网页）", L"Get API Key (Web)", L"API キーを取得（Web）" },
     { L"同步到所有宠物", L"Sync to All Pets", L"全ペットへ同期" },
     { L"对话行为与记忆", L"Chat Behavior & Memory", L"会話設定と記憶" },
     { L"思考模式（更聪明，较慢）", L"Thinking Mode (smarter, slower)", L"思考モード（高精度、低速）" },
@@ -208,8 +206,6 @@ static const TrItem kTr[] = {
     { L"自动检测（%APPDATA%\\.minecraft）", L"Auto-detect (%APPDATA%\\.minecraft)", L"自動検出（%APPDATA%\\.minecraft）" },
     { L"选择文件夹…", L"Choose Folder...", L"フォルダーを選択…" },
     { L"API Key（可留空）", L"API Key (optional)", L"API キー（空欄可）" },
-    { L"填入 DeepSeek 推荐配置", L"Fill DeepSeek Defaults", L"DeepSeek 推奨設定を入力" },
-    { L"打开网页获取 API Key", L"Get API Key (Web)", L"Web で API キーを取得" },
     { L"同时应用到 1~4 号所有宠物（各自名字 / 人设 / 记忆 / 历史不变）", L"Apply to all pets 1-4 (names, personas, memory, history unchanged)", L"1~4 の全ペットに適用（名前、ペルソナ、記憶、履歴は維持）" },
     { L"完成后自动启动 pet.exe（若尚未连接）；已连接但未运行且资源就绪则 Start", L"Auto-start pet.exe after finishing (if not connected)", L"完了後に pet.exe を自動起動（未接続時）" },
     { L"完成后切换到「对话」页", L"Switch to Chat page after finishing", L"完了後に「チャット」へ切り替え" },
@@ -283,8 +279,8 @@ static const wchar_t* TrStatic(const wchar_t* zh) {
         return L3(zh, L"Note: if you don't have the official client yet, skip this step and choose it later in Overview.\r\nWithout valid assets pet.exe shows Not ready; it starts loading automatically after you choose the folder.",
                   L"注意：正規クライアント未導入でもこの手順をスキップし、後で「概要」から選択できます。\r\nリソースがないと pet.exe は Not ready と表示し、フォルダー選択後に自動で読み込みます。");
     if (wcsncmp(zh, L"兼容 OpenAI Chat Completions", 12) == 0)
-        return L3(zh, L"OpenAI Chat Completions compatible: Base URL can be https://api.deepseek.com or local Ollama http://localhost:11434/v1; Model is free text (e.g. deepseek-flash, qwen2.5:7b).\r\nAPI Key may be empty for local/keyless endpoints (e.g. Ollama); for DeepSeek create one at platform.deepseek.com. You can also skip and fill it later in the AI page.\r\nThe config is stored locally in %APPDATA%\\WinCraft\\pets\\N\\config.ini.",
-                  L"OpenAI Chat Completions 互換：Base URL は https://api.deepseek.com またはローカル Ollama http://localhost:11434/v1。モデルは自由入力（例：deepseek-flash、qwen2.5:7b）。\r\nOllama などキー不要のエンドポイントでは API キーを空欄にできます。DeepSeek のキーは platform.deepseek.com で作成。スキップして後から AI ページで入力も可能です。\r\n設定は %APPDATA%\\WinCraft\\pets\\N\\config.ini にローカル保存されます。");
+        return L3(zh, L"OpenAI Chat Completions compatible: Base URL can be https://api.deepseek.com or local Ollama http://localhost:11434/v1; enter any model name as free text (e.g. deepseek-flash, qwen2.5:7b).\r\nAPI Key is optional; when empty, no Authorization header is sent (useful for local Ollama). You can also skip and fill it later in the AI page.\r\nThe config is stored locally in %APPDATA%\\WinCraft\\pets\\N\\config.ini.",
+                  L"OpenAI Chat Completions 互換：Base URL は https://api.deepseek.com またはローカル Ollama http://localhost:11434/v1。モデルは自由入力（例：deepseek-flash、qwen2.5:7b）。\r\nAPI キーは空欄可（空欄時は Authorization ヘッダーを送信しません。ローカル Ollama に便利）。スキップして後から AI ページで入力も可能です。\r\n設定は %APPDATA%\\WinCraft\\pets\\N\\config.ini にローカル保存されます。");
     if (wcsncmp(zh, L"所有设置随时都能", 8) == 0)
         return L3(zh, L"All settings can be changed anytime in this panel; reopen this wizard from Overview → Setup Wizard.",
                   L"設定はこのパネルでいつでも変更可能。「概要 → セットアップガイド」から再表示できます。");
@@ -1369,9 +1365,9 @@ static void SyncUi() {
             g_aiReady = ChatEndpointReady(cc);
             wchar_t b[640];
             if (!g_aiReady) {
-                swprintf_s(b, L3(L"AI 未就绪：%ls 还没有填写 API Key。点「获取 API Key（网页）」、「配置向导」，或改用无需 Key 的本地 Ollama Base URL（如 http://localhost:11434/v1）",
-                                 L"AI not ready: %ls has no API Key yet. Click \"Get API Key (Web)\", \"Setup Wizard\", or use a keyless local Ollama Base URL (e.g. http://localhost:11434/v1)",
-                                 L"AI 未準備：%ls に API Key が未設定です。「API キーを取得（Web）」「セットアップガイド」を使うか、キー不要のローカル Ollama Base URL（例：http://localhost:11434/v1）を設定してください"),
+                swprintf_s(b, L3(L"AI 未就绪：%ls 还没有配置 LLM。请在下方填写 Base URL / 模型 / API Key，或改用无需 Key 的本地 Ollama Base URL（如 http://localhost:11434/v1）",
+                                 L"AI not ready: %ls has no LLM configured. Fill Base URL / Model / API Key below, or use a keyless local Ollama Base URL (e.g. http://localhost:11434/v1)",
+                                 L"AI 未準備：%ls に LLM が未設定です。下の Base URL / モデル / API キーを入力するか、キー不要のローカル Ollama Base URL（例：http://localhost:11434/v1）を設定してください"),
                            selName.c_str());
             } else {
                 std::wstring keyDesc;
@@ -1414,7 +1410,7 @@ static void SyncUi() {
         static const int kDrawIds[] = {
             2001, 2002, 2004, 2005, 2006, 2008, 2009, 2012, 2014, 2015, 2016, 2017, 2018,
             2020, 2021, 2022, 2023, 2024, 2025, 2026, 2035, 2041, 2042, 2043, 2048, 2049, 2050, 2061, 2074, 2075,
-            2080, 2082, 2084, 2085, 2086, 2088, 2089, 2101,
+            2080, 2084, 2085, 2086, 2089, 2101,
             2070, 2071, 2072, 2073
         };
         for (int id : kDrawIds) {
@@ -2351,11 +2347,9 @@ static LRESULT CALLBACK WizardWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             SendMessageW(mdEd, EM_SETLIMITTEXT, 255, 0);
         }
         wcheck(24, 236, 512, 20, L"同时应用到 1~4 号所有宠物（各自名字 / 人设 / 记忆 / 历史不变）", 3024, 3);
-        wbtn(24, 270, 224, 32, L"填入 DeepSeek 推荐配置", 3025, 3);
-        wbtn(260, 270, 210, 32, L"打开网页获取 API Key", 3026, 3);
-        wstatic(24, 314, 512, 96,
+        wstatic(24, 270, 512, 116,
             L"兼容 OpenAI Chat Completions：Base URL 可填 https://api.deepseek.com 或本地 Ollama http://localhost:11434/v1；模型可直接输入任意名称（如 deepseek-flash、qwen2.5:7b）。\r\n"
-            L"本地 Ollama 的 API Key 可留空；DeepSeek 的 Key 可在 platform.deepseek.com 创建。也可以先跳过，稍后在「AI 配置」页填写。\r\n"
+            L"API Key 可留空（空则不发送 Authorization 头，本地 Ollama 可免 Key）。也可以先跳过，稍后在「AI 配置」页填写。\r\n"
             L"配置只保存在本机 %APPDATA%\\WinCraft\\pets\\N\\config.ini，不会上传到其它地方。",
             3027, 3, g_fontSmall, SS_LEFT);
         
@@ -2444,13 +2438,6 @@ static LRESULT CALLBACK WizardWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             if (!d.empty()) { g_wizMc = d; WizUpdateMcLabel(hwnd); }
             break;
         }
-        case 3025:
-            SetWindowTextW(GetDlgItem(hwnd, 3022), L"https://api.deepseek.com");
-            SetWindowTextW(GetDlgItem(hwnd, 3023), L"deepseek-flash");
-            break;
-        case 3026:
-            ShellExecuteW(nullptr, L"open", L"https://platform.deepseek.com/api_keys", nullptr, nullptr, SW_SHOWNORMAL);
-            break;
         case 3028: {
             bool show = SendMessageW((HWND)lp, BM_GETCHECK, 0, 0) == BST_CHECKED;
             SendMessageW(GetDlgItem(hwnd, 3020), EM_SETPASSWORDCHAR, show ? 0 : (WPARAM)L'*', 0);
@@ -2805,9 +2792,7 @@ static LRESULT CALLBACK CtrlWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SendMessageW(baseEd, WM_SETFONT, (WPARAM)g_font, TRUE);
             SendMessageW(baseEd, (UINT)(0x1501), TRUE, (LPARAM)L"https://api.deepseek.com");
         }
-        flatBtn(L"填入 DeepSeek 默认", 32, 370, 184, 28, 2082);
-        flatBtn(L"获取 API Key（网页）", 228, 370, 190, 28, 2088);
-        flatBtn(L"同步到所有宠物", 430, 370, 138, 28, 2101);
+        flatBtn(L"同步到所有宠物", 32, 370, 184, 28, 2101);
         note(32, 404, 536, 38, 2102, L"");
 
         group(L"对话行为与记忆", 16, 456, 568, 130);
@@ -3649,18 +3634,6 @@ static LRESULT CALLBACK CtrlWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case 2080:   
             OpenWizard(hwnd, g_selPet);
             break;
-        case 2082: { 
-            SetWindowTextW(GetDlgItem(hwnd, 2044), L"https://api.deepseek.com");
-            SetWindowTextW(GetDlgItem(hwnd, 2037), L"deepseek-flash");
-            IniSet("chat", "base", "https://api.deepseek.com");
-            IniSet("chat", "model", "deepseek-flash");
-            if (g_have) {
-                IpcSendStr(IPC_BASE, L"https://api.deepseek.com");
-                IpcSendStr(IPC_MODEL, L"deepseek-flash");
-            }
-            SetFocus(GetDlgItem(hwnd, 2040));
-            break;
-        }
         case 2084: { 
             HWND e = GetDlgItem(hwnd, 2063);
             int len = GetWindowTextLengthW(e);
@@ -3687,10 +3660,6 @@ static LRESULT CALLBACK CtrlWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             InvalidateRect(GetDlgItem(hwnd, 2040), nullptr, FALSE);
             break;
         }
-        case 2088:   
-            ShellExecuteW(nullptr, L"open", L"https://platform.deepseek.com/api_keys",
-                          nullptr, nullptr, SW_SHOWNORMAL);
-            break;
         case 2089: { 
             wchar_t wk[512]{}, wb[512]{}, wm[256]{};
             GetWindowTextW(GetDlgItem(hwnd, 2040), wk, 512);

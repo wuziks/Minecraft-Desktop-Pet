@@ -42,7 +42,7 @@ apikey=sk-...
 ```
 
 - `base`: any `http://` or `https://` OpenAI-compatible base URL. Both `.../v1` and origin-only forms are accepted; PET requests `<base>/chat/completions` (origin-only URLs default to `/v1/chat/completions`).
-- `model`: free-form model name; there is no whitelist or fixed dropdown. The **Fill DeepSeek Defaults** buttons in `petctl.exe` remain as a preset.
+- `model`: free-form model name; there is no whitelist, dropdown, or preset button in the UI. Base URL, model, and API Key are plain editable text fields; DeepSeek remains only as the default config values.
 - `apikey`: optional. When empty, no `Authorization` header is sent (environment variables `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` are only used as a fallback for the DeepSeek preset).
 - Request body uses only standard fields: `model`, `messages`, `stream`, `max_tokens`, `temperature`.
 - `petctl.exe` can save Base URL / Model / API Key and sync them to all pets; `petchat.exe` uses the same config.
